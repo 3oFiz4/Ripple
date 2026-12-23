@@ -1,4 +1,7 @@
 # Roblox_executor_test
+
+The status here simply indicate the last time I tested the executor works, I might or might not have time to update it. Most change are simple though.
+
 🟢 Working (last tested: 23, Dec 2026)
 
 ---
@@ -7,9 +10,9 @@ holy shit. Thank you so much for 18+ stars! I do appreciate it so much..
 
 ---
 
-A TUI made in Rust with for simple roblox (sUNC 85%) hack. I haven't think of a beter name of the executor yet... Right now its called ~~CliType~~ Ripple. 
+A TUI made in Rust with for simple roblox (sUNC 85%) hack. I haven't think of a beter name of the executor yet... Right now its called Ripple. Why? Cuz I love rain, end of topic.
 
-READ ME: **Also please understand to NOT abuse this script. I know hacking is fun. I mean, I am addicted to it. But to ever ever use this script for the sole purpose of making people gameplay worse are not cool. I personally use this to automate a coin farm on some roblox game, almost never use it for Aimbot, or something. Karma is real. Trust me.**
+READ ME: **Please put your whole attention to this. Please DO NOT ABUSE THIS EXECUTOR. Do not use this script for the sole purpose of making people gameplay worse. Initially when it was on development, I personally use this to automate a coin farm on some roblox game, yeah I'm that cheap xD. But please, please, please, please, dearrr, don't use this for things that makes other people quit their game, its not cool. I know how frustrating it is to have your ass got killed by some guy under the map, and you WILL and SHOULD not do the same. **
 
 https://github.com/user-attachments/assets/570b3cb9-47e9-4d82-b482-f99be529f4fd
 
@@ -82,10 +85,6 @@ EXAMPLES:
   cli                             # Start interactive REPL
 ```
 
-## Coming soon
-1. Script collections.
-2. Idk.. I'll think more of it.
-
 ## How does it Work?
 
 Commonly old game hacking (those with `.dll` injection) rely on direct injection to specific game process. They usually do this method via `CreateRemoteThread` method with `LoadLibraryA` imparted, or sometimes they do manual mapping. Of course, many anti-cheat consistently invent a way to prevent cheaters to ever inject a `.dll` to the game directly. Anti-cheats such as Hyperion/Byfron, started to monitor for thread creation, hook standard Windows loader APIs, and even verify memory region integrity. 
@@ -111,7 +110,7 @@ task.spawn(function()
 13. Then, the bootstrap script that was injected into `CoreGui` establishes a WebSocket connection to `ws://127.0.0.1:3110`
 14. Then user (may) execute a script via `Execute(script)` method call or `ExecuteSpecific(script, pid)`, where `WRD.dll` will capture the string payload, pushes it via local WebSocket to the connected in-game bridge client
 15. Finally, the in-game bridge script evaluates the script in the `CoreGui` context via `task.spawn` and `loadstring` method
-16. Get pwned! Not even byfron or stupid anti-cheat can ever averse me!
+16. Get pwned!
 
 ---
 rawr
