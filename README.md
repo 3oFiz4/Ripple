@@ -1,13 +1,13 @@
 # Roblox_executor_test
-🟢 Working (last tested: 4, Nov 2026)
+🟢 Working (last tested: 23, Dec 2026)
 
 ---
 
-Thank you so much for 15+ stars! I do appreciate it so much..
+holy shit. Thank you so much for 18+ stars! I do appreciate it so much..
 
 ---
 
-A TUI made in Rust with for simple roblox (sUNC 85%) hack. Probably the **first** Roblox executor in TUI/CLI form lol. I haven't think of a beter name of the executor yet... Right now its called CliType 
+A TUI made in Rust with for simple roblox (sUNC 85%) hack. I haven't think of a beter name of the executor yet... Right now its called ~~CliType~~ Ripple. 
 
 READ ME: **Also please understand to NOT abuse this script. I know hacking is fun. I mean, I am addicted to it. But to ever ever use this script for the sole purpose of making people gameplay worse are not cool. I personally use this to automate a coin farm on some roblox game, almost never use it for Aimbot, or something. Karma is real. Trust me.**
 
@@ -111,7 +111,7 @@ task.spawn(function()
 13. Then, the bootstrap script that was injected into `CoreGui` establishes a WebSocket connection to `ws://127.0.0.1:3110`
 14. Then user (may) execute a script via `Execute(script)` method call or `ExecuteSpecific(script, pid)`, where `WRD.dll` will capture the string payload, pushes it via local WebSocket to the connected in-game bridge client
 15. Finally, the in-game bridge script evaluates the script in the `CoreGui` context via `task.spawn` and `loadstring` method
-16. Get pwned!
+16. Get pwned! Not even byfron or stupid anti-cheat can ever averse me!
 
 ---
 rawr
