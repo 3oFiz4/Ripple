@@ -1,50 +1,79 @@
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, Visuals};
 use std::path::Path;
 
-/// Exact color palette sampled from the Ripple UI reference design.
+/// Vercel Geist + TradingView dark obsidian color system.
+#[allow(dead_code)]
 pub struct Palette;
 
+#[allow(dead_code)]
 impl Palette {
+    // Core Surface Hierarchy (OLED canvas -> matte chrome -> elevated pills)
     pub const PURE_BLACK: Color32 = Color32::from_rgb(0, 0, 0);
-    pub const HOVER_BG: Color32 = Color32::from_rgb(16, 16, 16);
-    pub const ACTIVE_BG: Color32 = Color32::from_rgb(24, 24, 24);
+    pub const SURFACE_CHROME: Color32 = Color32::from_rgb(10, 10, 10);
+    pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(17, 17, 17);
+    pub const HOVER_BG: Color32 = Color32::from_rgb(24, 24, 24);
+    pub const ACTIVE_BG: Color32 = Color32::from_rgb(34, 34, 34);
 
-    // Brand & Title Bar
-    pub const BRAND_WHITE: Color32 = Color32::from_rgb(255, 255, 255);
-    pub const VERSION_GRAY: Color32 = Color32::from_rgb(128, 128, 128);
-    pub const STATUS_LABEL: Color32 = Color32::from_rgb(189, 189, 189);
-    pub const STATUS_SLASH: Color32 = Color32::from_rgb(142, 142, 142);
-    pub const STATUS_PLUS: Color32 = Color32::from_rgb(92, 92, 92);
-    pub const STATUS_RED: Color32 = Color32::from_rgb(224, 27, 34);
-    pub const STATUS_GREEN: Color32 = Color32::from_rgb(47, 149, 62);
+    // Hairline Borders
+    pub const BORDER_HAIRLINE: Color32 = Color32::from_rgb(31, 31, 31);
+    pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(42, 42, 42);
+    pub const BORDER_STRONG: Color32 = Color32::from_rgb(63, 63, 70);
+
+    // Typography Hierarchy (Zinc scale)
+    pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(250, 250, 250);
+    pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(161, 161, 170);
+    pub const TEXT_MUTED: Color32 = Color32::from_rgb(113, 113, 122);
+    pub const TEXT_SUBTLE: Color32 = Color32::from_rgb(82, 82, 91);
+
+    // Semantic Accents
+    pub const ACCENT_GREEN: Color32 = Color32::from_rgb(34, 197, 94);
+    pub const ACCENT_GREEN_HOVER: Color32 = Color32::from_rgb(74, 222, 128);
+    pub const ACCENT_GREEN_BG: Color32 = Color32::from_rgb(7, 30, 18);
+    pub const ACCENT_GREEN_BORDER: Color32 = Color32::from_rgb(20, 83, 45);
+
+    pub const ACCENT_RED: Color32 = Color32::from_rgb(239, 68, 68);
+    pub const ACCENT_RED_HOVER: Color32 = Color32::from_rgb(248, 113, 113);
+    pub const ACCENT_RED_BG: Color32 = Color32::from_rgb(35, 11, 14);
+    pub const ACCENT_RED_BORDER: Color32 = Color32::from_rgb(92, 27, 34);
+
+    pub const ACCENT_BLUE: Color32 = Color32::from_rgb(59, 130, 246);
+
+    // Legacy aliases mapped to the refined palette
+    pub const BRAND_WHITE: Color32 = Self::TEXT_PRIMARY;
+    pub const VERSION_GRAY: Color32 = Self::TEXT_MUTED;
+    pub const STATUS_LABEL: Color32 = Self::TEXT_SECONDARY;
+    pub const STATUS_SLASH: Color32 = Self::TEXT_SUBTLE;
+    pub const STATUS_PLUS: Color32 = Self::TEXT_SUBTLE;
+    pub const STATUS_RED: Color32 = Self::ACCENT_RED;
+    pub const STATUS_GREEN: Color32 = Self::ACCENT_GREEN;
 
     // Window Controls
-    pub const CTRL_ICON: Color32 = Color32::from_rgb(186, 186, 186);
-    pub const CTRL_ICON_HOVER: Color32 = Color32::from_rgb(255, 255, 255);
-    pub const CTRL_BRACKET: Color32 = Color32::from_rgb(122, 122, 122);
-    pub const CTRL_HOVER_WHITE_BG: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
-    pub const CTRL_CLOSE_RED: Color32 = Color32::from_rgb(233, 28, 36);
-    pub const CTRL_CLOSE_HOVER: Color32 = Color32::from_rgb(255, 72, 78);
-    pub const CTRL_HOVER_RED_BG: Color32 = Color32::from_rgba_premultiplied(40, 5, 6, 44);
+    pub const CTRL_ICON: Color32 = Self::TEXT_SECONDARY;
+    pub const CTRL_ICON_HOVER: Color32 = Self::TEXT_PRIMARY;
+    pub const CTRL_BRACKET: Color32 = Self::TEXT_SUBTLE;
+    pub const CTRL_HOVER_WHITE_BG: Color32 = Self::HOVER_BG;
+    pub const CTRL_CLOSE_RED: Color32 = Self::ACCENT_RED;
+    pub const CTRL_CLOSE_HOVER: Color32 = Self::ACCENT_RED_HOVER;
+    pub const CTRL_HOVER_RED_BG: Color32 = Self::ACCENT_RED_BG;
 
     // Editor & Gutter
-    pub const LINE_NUMBER: Color32 = Color32::from_rgb(208, 208, 208);
-    pub const GUTTER_LINE: Color32 = Color32::from_rgb(109, 109, 109);
-    pub const FILENAME_DIM: Color32 = Color32::from_rgb(58, 58, 58);
+    pub const LINE_NUMBER: Color32 = Self::TEXT_SUBTLE;
+    pub const GUTTER_LINE: Color32 = Self::BORDER_HAIRLINE;
+    pub const FILENAME_DIM: Color32 = Self::TEXT_SECONDARY;
 
     // Action Icons
-    pub const PLAY_GREEN: Color32 = Color32::from_rgb(0, 146, 69);
-    pub const PLAY_GREEN_HOVER: Color32 = Color32::from_rgb(38, 196, 102);
-    pub const ICON_GRAY: Color32 = Color32::from_rgb(94, 94, 94);
-    pub const ICON_GRAY_HOVER: Color32 = Color32::from_rgb(185, 185, 185);
-    pub const INJECTOR_IDLE: Color32 = Color32::from_rgb(66, 66, 66);
-    pub const INJECTOR_HOVER: Color32 = Color32::from_rgb(155, 155, 155);
+    pub const PLAY_GREEN: Color32 = Self::ACCENT_GREEN;
+    pub const PLAY_GREEN_HOVER: Color32 = Self::ACCENT_GREEN_HOVER;
+    pub const ICON_GRAY: Color32 = Self::TEXT_MUTED;
+    pub const ICON_GRAY_HOVER: Color32 = Self::TEXT_PRIMARY;
+    pub const INJECTOR_IDLE: Color32 = Self::TEXT_MUTED;
+    pub const INJECTOR_HOVER: Color32 = Self::TEXT_PRIMARY;
 
     // Sidebar
-    pub const SCRIPT_TEXT: Color32 = Color32::from_rgb(232, 232, 232);
-    pub const SCRIPT_ACTIVE_RED: Color32 = Color32::from_rgb(237, 28, 36);
-    pub const ROW_DIVIDER: Color32 = Color32::from_rgb(66, 66, 66);
-    pub const ROW_DIVIDER_SUBTLE: Color32 = Color32::from_rgb(44, 44, 44);
+    pub const SCRIPT_TEXT: Color32 = Self::TEXT_SECONDARY;
+    pub const SCRIPT_ACTIVE_RED: Color32 = Self::TEXT_PRIMARY;
+    pub const ROW_DIVIDER: Color32 = Self::BORDER_HAIRLINE;
+    pub const ROW_DIVIDER_SUBTLE: Color32 = Self::BORDER_HAIRLINE;
 }
 
 /// Named font families configured at startup (JetBrains Mono variants with built-in fallback).
@@ -79,11 +108,13 @@ impl Fonts {
 }
 
 /// Responsive layout metrics computed dynamically from the current viewport size.
-/// Baseline reference viewport: 1342 x 747.
+/// UI scale stays locked to the user's configured `ui_scale` so window resizes reflow cleanly.
 #[derive(Debug, Clone, Copy)]
 pub struct ResponsiveMetrics {
     pub scale: f32,
     pub titlebar_h: f32,
+    pub subheader_h: f32,
+    pub bottombar_h: f32,
     pub sidebar_w: f32,
     pub show_sidebar_inline: bool,
     pub show_full_status: bool,
@@ -107,71 +138,78 @@ impl ResponsiveMetrics {
         // the window reflows panels instead of zooming fonts and controls.
         let scale = ui_scale.clamp(0.70, 1.45);
 
-        let show_sidebar_inline = w >= 640.0;
+        let show_sidebar_inline = w >= 660.0;
         let sidebar_w = if show_sidebar_inline {
-            (256.0 * scale).clamp(200.0, 340.0).min(w * 0.38)
+            (256.0 * scale).clamp(210.0, 340.0).min(w * 0.38)
         } else {
             w * 0.92
         };
 
-        // Compact Window Bar height: matches status text height + small vertical padding.
-        let titlebar_h = (30.0 * scale).clamp(24.0, 44.0);
-        let gutter_w = (46.0 * scale).clamp(34.0, 68.0);
-        // Smaller, crisp code font size (not too small) paired with matching line pitch.
-        let code_font_size = (14.5 * scale).clamp(11.0, 22.0);
-        let line_num_font_size = (12.5 * scale).clamp(10.0, 18.0);
-        let line_height = (21.5 * scale).clamp(16.0, 32.0);
+        let titlebar_h = (38.0 * scale).clamp(30.0, 52.0);
+        let subheader_h = (36.0 * scale).clamp(28.0, 48.0);
+        let bottombar_h = (36.0 * scale).clamp(28.0, 48.0);
+        let gutter_w = (50.0 * scale).clamp(38.0, 72.0);
+        let code_font_size = (13.5 * scale).clamp(11.0, 20.0);
+        let line_num_font_size = (12.0 * scale).clamp(10.0, 17.0);
+        let line_height = (21.0 * scale).clamp(16.0, 30.0);
 
         Self {
             scale,
             titlebar_h,
+            subheader_h,
+            bottombar_h,
             sidebar_w,
             show_sidebar_inline,
-            show_full_status: w >= (920.0 * scale.max(1.0)),
-            compact_status: w >= (680.0 * scale.max(1.0)) && w < (920.0 * scale.max(1.0)),
+            show_full_status: w >= (960.0 * scale.max(1.0)),
+            compact_status: w >= (700.0 * scale.max(1.0)) && w < (960.0 * scale.max(1.0)),
             gutter_w,
             code_font_size,
             line_num_font_size,
             line_height,
-            outer_margin_right: (16.0 * scale).clamp(10.0, 24.0),
-            editor_sidebar_gap: (18.0 * scale).clamp(10.0, 28.0),
+            outer_margin_right: 0.0,
+            editor_sidebar_gap: 0.0,
         }
     }
 }
 
-/// Apply pure black theme visuals and register JetBrains Mono font families.
+/// Apply Vercel/TradingView obsidian dark theme visuals and register JetBrains Mono fonts.
 pub fn configure_theme(ctx: &egui::Context) {
     install_fonts(ctx);
 
     let mut visuals = Visuals::dark();
-    visuals.override_text_color = Some(Palette::BRAND_WHITE);
+    visuals.override_text_color = Some(Palette::TEXT_PRIMARY);
     visuals.panel_fill = Palette::PURE_BLACK;
-    visuals.window_fill = Palette::PURE_BLACK;
+    visuals.window_fill = Palette::SURFACE_ELEVATED;
     visuals.extreme_bg_color = Palette::PURE_BLACK;
-    visuals.faint_bg_color = Palette::PURE_BLACK;
+    visuals.faint_bg_color = Palette::SURFACE_CHROME;
     visuals.code_bg_color = Palette::PURE_BLACK;
-    visuals.window_stroke = Stroke::NONE;
+    visuals.window_stroke = Stroke::new(1.0, Palette::BORDER_SUBTLE);
+    visuals.window_corner_radius = egui::CornerRadius::same(6);
     visuals.window_shadow = egui::Shadow::NONE;
     visuals.popup_shadow = egui::Shadow::NONE;
 
-    visuals.widgets.noninteractive.bg_fill = Palette::PURE_BLACK;
-    visuals.widgets.noninteractive.weak_bg_fill = Palette::PURE_BLACK;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
+    visuals.widgets.noninteractive.bg_fill = Palette::SURFACE_CHROME;
+    visuals.widgets.noninteractive.weak_bg_fill = Palette::SURFACE_CHROME;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, Palette::BORDER_HAIRLINE);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Palette::TEXT_SECONDARY);
 
-    visuals.widgets.inactive.bg_fill = Palette::PURE_BLACK;
-    visuals.widgets.inactive.weak_bg_fill = Palette::PURE_BLACK;
-    visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+    visuals.widgets.inactive.bg_fill = Palette::SURFACE_ELEVATED;
+    visuals.widgets.inactive.weak_bg_fill = Palette::SURFACE_ELEVATED;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, Palette::BORDER_SUBTLE);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
 
     visuals.widgets.hovered.bg_fill = Palette::HOVER_BG;
     visuals.widgets.hovered.weak_bg_fill = Palette::HOVER_BG;
-    visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, Palette::BORDER_STRONG);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
 
     visuals.widgets.active.bg_fill = Palette::ACTIVE_BG;
     visuals.widgets.active.weak_bg_fill = Palette::ACTIVE_BG;
-    visuals.widgets.active.bg_stroke = Stroke::NONE;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, Palette::TEXT_PRIMARY);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
 
-    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(237, 28, 36, 64);
-    visuals.selection.stroke = Stroke::new(1.0, Palette::BRAND_WHITE);
+    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(59, 130, 246, 56);
+    visuals.selection.stroke = Stroke::new(1.0, Palette::TEXT_PRIMARY);
 
     ctx.set_visuals(visuals);
 
