@@ -123,8 +123,6 @@ pub struct ResponsiveMetrics {
     pub code_font_size: f32,
     pub line_num_font_size: f32,
     pub line_height: f32,
-    pub outer_margin_right: f32,
-    pub editor_sidebar_gap: f32,
 }
 
 impl ResponsiveMetrics {
@@ -166,8 +164,6 @@ impl ResponsiveMetrics {
             code_font_size,
             line_num_font_size,
             line_height,
-            outer_margin_right: 0.0,
-            editor_sidebar_gap: 0.0,
         }
     }
 }

@@ -4,8 +4,7 @@ use crate::components::syntax::highlight_code;
 use crate::state::{AppAction, ScriptEntry};
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
 use eframe::egui::{
-    self, Align, Align2, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
-    Vec2,
+    self, Align, Align2, Layout, Pos2, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2,
 };
 
 /// Vercel/TradingView-inspired code editor pane combining:

@@ -1,13 +1,15 @@
 use crate::code_themes::{CodeTheme, CODE_THEMES};
+use crate::components::icons::{IconButton, VectorIcon};
 use crate::state::AppAction;
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
 use eframe::egui::{
-    self, Align, Color32, Frame, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui, Vec2,
+    self, Align, Color32, Frame, Layout, Margin, Pos2, RichText, ScrollArea, Sense, Stroke, Ui,
+    Vec2,
 };
 
-/// Floating pure-black Configuration panel opened from the Window Bar gear icon.
+/// Vercel-style floating Configuration dialog opened from the top bar gear icon.
 /// Controls:
-/// 1. Whole-UI scale (`70%` .. `145%` + quick presets)
+/// 1. Whole-UI scale (`70%` .. `145%` + quick segmented presets)
 /// 2. Code syntax theme (`Ripple Default` + 11 pure-black-adherent themes)
 pub struct ConfigModal {
     ui_scale: f32,
@@ -30,9 +32,13 @@ impl ConfigModal {
         let s = self.metrics.scale;
 
         let modal_w = (460.0 * s).clamp(320.0, (screen.width() - 32.0).max(280.0));
-        let modal_h = (470.0 * s).clamp(300.0, (screen.height() - 64.0).max(240.0));
+        let modal_h = (490.0 * s).clamp(300.0, (screen.height() - 64.0).max(240.0));
 
-        // Subtle backdrop dim behind the modal (clicking outside closes it)
+        // Translucent backdrop dim behind the dialog (clicking outside or pressing Escape closes it)
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            actions.push(AppAction::CloseConfig);
+        }
+
         egui::Area::new(egui::Id::new("config_modal_backdrop"))
             .order(egui::Order::Middle)
             .fixed_pos(screen.min)
@@ -41,7 +47,7 @@ impl ConfigModal {
                 ui.painter().rect_filled(
                     bg_rect,
                     0.0,
-                    Color32::from_rgba_premultiplied(0, 0, 0, 140),
+                    Color32::from_rgba_premultiplied(0, 0, 0, 165),
                 );
                 if bg_resp.clicked() {
                     actions.push(AppAction::CloseConfig);
@@ -56,64 +62,77 @@ impl ConfigModal {
             .fixed_size(Vec2::new(modal_w, modal_h))
             .frame(
                 Frame::new()
-                    .fill(Palette::PURE_BLACK)
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(56, 56, 56)))
-                    .inner_margin(Margin::same((16.0 * s).clamp(10.0, 22.0) as i8)),
+                    .fill(Palette::SURFACE_CHROME)
+                    .stroke(Stroke::new(1.0, Palette::BORDER_SUBTLE))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(Margin::same((18.0 * s).clamp(12.0, 24.0) as i8)),
             )
             .show(ctx, |ui| {
-                let header_fs = (14.0 * s).clamp(11.5, 18.0);
-                let label_fs = (12.5 * s).clamp(10.5, 16.0);
-                let small_fs = (11.5 * s).clamp(9.5, 14.5);
+                let title_fs = (14.5 * s).clamp(12.0, 18.5);
+                let label_fs = (11.5 * s).clamp(10.0, 15.0);
+                let small_fs = (11.0 * s).clamp(9.5, 14.0);
 
-                // Modal header: `/ CONFIGURATION /` + `[ X ]`
+                // Dialog Header
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("/  CONFIGURATION  /")
-                            .font(Fonts::bold(header_fs))
-                            .color(Palette::BRAND_WHITE),
-                    );
-
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let close_btn = ui.add(
-                            egui::Button::new(
-                                RichText::new("[ X ]")
-                                    .font(Fonts::regular(label_fs))
-                                    .color(Palette::CTRL_CLOSE_RED),
-                            )
-                            .fill(Palette::PURE_BLACK)
-                            .stroke(Stroke::NONE),
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(
+                            RichText::new("Configuration")
+                                .font(Fonts::bold(title_fs))
+                                .color(Palette::TEXT_PRIMARY),
                         );
-                        if close_btn.hovered() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                            ui.painter()
-                                .rect_filled(close_btn.rect, 2.0, Palette::CTRL_HOVER_RED_BG);
-                        }
-                        if close_btn.clicked() {
+                        ui.label(
+                            RichText::new("Display scaling & syntax highlighting")
+                                .font(Fonts::regular(small_fs))
+                                .color(Palette::TEXT_MUTED),
+                        );
+                    });
+
+                    ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                        let close_sz = Vec2::splat((24.0 * s).clamp(20.0, 30.0));
+                        if IconButton::new(
+                            VectorIcon::Close,
+                            close_sz,
+                            Palette::TEXT_MUTED,
+                            Palette::TEXT_PRIMARY,
+                        )
+                        .glyph_scale(0.54)
+                        .stroke_width(1.3)
+                        .bg(Palette::SURFACE_ELEVATED)
+                        .hover_bg(Palette::HOVER_BG)
+                        .border(Stroke::new(1.0, Palette::BORDER_HAIRLINE))
+                        .hover_border(Stroke::new(1.0, Palette::BORDER_STRONG))
+                        .tooltip("Close (Esc)")
+                        .show(ui)
+                        .clicked()
+                        {
                             actions.push(AppAction::CloseConfig);
                         }
                     });
                 });
 
-                ui.add_space(6.0);
+                ui.add_space(10.0);
                 draw_divider(ui);
                 ui.add_space(12.0);
 
-                // Section 1: Whole UI Size / Scale
+                // Section 1: UI Scale
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("UI SIZE")
+                        RichText::new("UI SCALE")
                             .font(Fonts::bold(label_fs))
-                            .color(Palette::STATUS_LABEL),
+                            .color(Palette::TEXT_SECONDARY)
+                            .extra_letter_spacing(0.8),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let reset = ui.add(
                             egui::Button::new(
-                                RichText::new("[ reset ]")
-                                    .font(Fonts::light(small_fs))
-                                    .color(Palette::VERSION_GRAY),
+                                RichText::new("Reset")
+                                    .font(Fonts::regular(small_fs))
+                                    .color(Palette::TEXT_MUTED),
                             )
-                            .fill(Palette::PURE_BLACK)
-                            .stroke(Stroke::NONE),
+                            .fill(Palette::SURFACE_ELEVATED)
+                            .stroke(Stroke::new(1.0, Palette::BORDER_HAIRLINE))
+                            .corner_radius(egui::CornerRadius::same(4)),
                         );
                         if reset.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -126,26 +145,25 @@ impl ConfigModal {
                         ui.label(
                             RichText::new(format!("{}%", (self.ui_scale * 100.0).round() as i32))
                                 .font(Fonts::bold(label_fs))
-                                .color(Palette::BRAND_WHITE),
+                                .color(Palette::TEXT_PRIMARY),
                         );
                     });
                 });
 
                 ui.add_space(8.0);
 
-                // Interactive scale slider with visible minimalist rail on pure black
                 let mut scale_val = self.ui_scale;
                 let slider_changed = ui
                     .scope(|ui| {
                         let v = ui.visuals_mut();
-                        v.widgets.inactive.bg_fill = Color32::from_rgb(38, 38, 38);
-                        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(38, 38, 38);
-                        v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(68, 68, 68));
-                        v.widgets.hovered.bg_fill = Color32::from_rgb(56, 56, 56);
-                        v.widgets.hovered.bg_stroke = Stroke::new(1.0, Palette::BRAND_WHITE);
-                        v.widgets.active.bg_fill = Color32::from_rgb(72, 72, 72);
-                        v.widgets.active.bg_stroke = Stroke::new(1.0, Palette::SCRIPT_ACTIVE_RED);
-                        v.selection.bg_fill = Palette::SCRIPT_ACTIVE_RED;
+                        v.widgets.inactive.bg_fill = Palette::SURFACE_ELEVATED;
+                        v.widgets.inactive.weak_bg_fill = Palette::SURFACE_ELEVATED;
+                        v.widgets.inactive.bg_stroke = Stroke::new(1.0, Palette::BORDER_SUBTLE);
+                        v.widgets.hovered.bg_fill = Palette::HOVER_BG;
+                        v.widgets.hovered.bg_stroke = Stroke::new(1.0, Palette::BORDER_STRONG);
+                        v.widgets.active.bg_fill = Palette::ACTIVE_BG;
+                        v.widgets.active.bg_stroke = Stroke::new(1.0, Palette::TEXT_PRIMARY);
+                        v.selection.bg_fill = Palette::TEXT_PRIMARY;
 
                         ui.spacing_mut().slider_width = ui.available_width();
                         ui.add(
@@ -160,31 +178,41 @@ impl ConfigModal {
                     actions.push(AppAction::SetUiScale(scale_val));
                 }
 
-                ui.add_space(6.0);
+                ui.add_space(8.0);
 
-                // Quick scale preset chips
+                // Segmented preset pills
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for preset in [0.75_f32, 0.85, 1.0, 1.15, 1.30] {
                         let active = (self.ui_scale - preset).abs() < 0.025;
-                        let border = if active {
-                            Stroke::new(1.0, Palette::SCRIPT_ACTIVE_RED)
+                        let fill = if active {
+                            Palette::ACTIVE_BG
                         } else {
-                            Stroke::new(1.0, Color32::from_rgb(48, 48, 48))
+                            Palette::SURFACE_ELEVATED
+                        };
+                        let border = if active {
+                            Stroke::new(1.0, Palette::BORDER_STRONG)
+                        } else {
+                            Stroke::new(1.0, Palette::BORDER_HAIRLINE)
                         };
                         let text_color = if active {
-                            Palette::SCRIPT_ACTIVE_RED
+                            Palette::TEXT_PRIMARY
                         } else {
-                            Palette::STATUS_LABEL
+                            Palette::TEXT_MUTED
                         };
                         let btn = ui.add(
                             egui::Button::new(
                                 RichText::new(format!("{}%", (preset * 100.0).round() as i32))
-                                    .font(Fonts::regular(small_fs))
+                                    .font(if active {
+                                        Fonts::bold(small_fs)
+                                    } else {
+                                        Fonts::regular(small_fs)
+                                    })
                                     .color(text_color),
                             )
-                            .fill(Palette::PURE_BLACK)
-                            .stroke(border),
+                            .fill(fill)
+                            .stroke(border)
+                            .corner_radius(egui::CornerRadius::same(5)),
                         );
                         if btn.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -195,22 +223,23 @@ impl ConfigModal {
                     }
                 });
 
-                ui.add_space(12.0);
+                ui.add_space(14.0);
                 draw_divider(ui);
                 ui.add_space(12.0);
 
-                // Section 2: Code Theme (12 pure-black-adherent themes)
+                // Section 2: Code Theme
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new("CODE THEME")
                             .font(Fonts::bold(label_fs))
-                            .color(Palette::STATUS_LABEL),
+                            .color(Palette::TEXT_SECONDARY)
+                            .extra_letter_spacing(0.8),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
-                            RichText::new(format!("{} themes", CODE_THEMES.len()))
-                                .font(Fonts::light(small_fs))
-                                .color(Palette::VERSION_GRAY),
+                            RichText::new(format!("{} presets", CODE_THEMES.len()))
+                                .font(Fonts::regular(small_fs))
+                                .color(Palette::TEXT_MUTED),
                         );
                     });
                 });
@@ -242,7 +271,7 @@ impl ConfigModal {
 }
 
 fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f32) -> bool {
-    let row_h = (font_size * 2.1).clamp(24.0, 32.0);
+    let row_h = (font_size * 2.4).clamp(26.0, 36.0);
     let row_w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(row_w, row_h), Sense::click());
 
@@ -250,18 +279,23 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 
-    let bg = if resp.hovered() {
+    let bg = if is_active {
+        Palette::SURFACE_ELEVATED
+    } else if resp.hovered() {
         Palette::HOVER_BG
     } else {
-        Palette::PURE_BLACK
+        Palette::SURFACE_CHROME
     };
     let border = if is_active {
         Stroke::new(1.0, theme.keyword)
+    } else if resp.hovered() {
+        Stroke::new(1.0, Palette::BORDER_SUBTLE)
     } else {
-        Stroke::new(1.0, Color32::from_rgb(36, 36, 36))
+        Stroke::new(1.0, Palette::BORDER_HAIRLINE)
     };
 
-    ui.painter().rect(rect, 2.0, bg, border, egui::StrokeKind::Inside);
+    ui.painter()
+        .rect(rect, 6.0, bg, border, egui::StrokeKind::Inside);
 
     let inner = rect.shrink2(Vec2::new(10.0, 0.0));
     let mut row_ui = ui.new_child(
@@ -269,11 +303,26 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
             .max_rect(inner)
             .layout(Layout::left_to_right(Align::Center)),
     );
+    row_ui.spacing_mut().item_spacing.x = 8.0;
+
+    // Small active indicator dot
+    let (dot_rect, _) = row_ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+    if is_active {
+        row_ui
+            .painter()
+            .circle_filled(dot_rect.center(), 3.0, theme.keyword);
+    } else {
+        row_ui.painter().circle_stroke(
+            dot_rect.center(),
+            2.5,
+            Stroke::new(1.0, Palette::BORDER_STRONG),
+        );
+    }
 
     let name_color = if is_active {
-        Palette::BRAND_WHITE
+        Palette::TEXT_PRIMARY
     } else {
-        Palette::STATUS_LABEL
+        Palette::TEXT_SECONDARY
     };
     row_ui.label(
         RichText::new(theme.name)
@@ -289,8 +338,8 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
     row_ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         for swatch in [theme.ident, theme.string, theme.function, theme.keyword] {
-            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-            ui.painter().rect_filled(dot_rect, 1.5, swatch);
+            let (swatch_rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+            ui.painter().rect_filled(swatch_rect, 2.5, swatch);
         }
     });
 
@@ -301,7 +350,7 @@ fn draw_divider(ui: &mut Ui) {
     let rect = ui.available_rect_before_wrap();
     let y = rect.top().round() + 0.5;
     ui.painter().line_segment(
-        [egui::Pos2::new(rect.left(), y), egui::Pos2::new(rect.right(), y)],
-        Stroke::new(1.0, Color32::from_rgb(42, 42, 42)),
+        [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
+        Stroke::new(1.0, Palette::BORDER_HAIRLINE),
     );
 }
