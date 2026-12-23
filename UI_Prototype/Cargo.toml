@@ -1,0 +1,13 @@
+[package]
+name = "ripple_ui"
+version = "1.1.0"
+edition = "2021"
+default-run = "ripl"
+
+[[bin]]
+name = "ripl"
+path = "src/main.rs"
+
+[dependencies]
+clitype = { path = ".." }
+eframe = "0.31.1"
