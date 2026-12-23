@@ -20,7 +20,7 @@ fn test_insert_and_undo_redo() {
 fn test_cursor_movement() {
     let mut editor = Editor::new();
     editor.insert_str("hello\nworld");
-    
+
     assert_eq!(editor.cursor_line_idx(), 1);
     editor.move_up(false);
     assert_eq!(editor.cursor_line_idx(), 0);
@@ -34,7 +34,7 @@ fn test_delete_operations() {
     editor.insert_str("foo bar");
     editor.delete_char_backward();
     assert_eq!(editor.text.to_string(), "foo ba");
-    
+
     editor.move_to_start_of_line();
     editor.delete_char_forward();
     assert_eq!(editor.text.to_string(), "oo ba");
@@ -115,7 +115,9 @@ fn test_toggle_case_and_join() {
 #[test]
 fn test_process_running_check() {
     // Non-existent process returns false
-    assert!(!clitype::dll_lib::is_process_running("non_existent_process_12345.exe"));
+    assert!(!clitype::dll_lib::is_process_running(
+        "non_existent_process_12345.exe"
+    ));
 }
 
 #[test]

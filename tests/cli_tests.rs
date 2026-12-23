@@ -28,7 +28,10 @@ fn test_cli_exe_missing_file_arg() {
 
 #[test]
 fn test_cli_exe_nonexistent_file() {
-    let result = cli::run_cli(&["exe".to_string(), "definitely_nonexistent_script_xyz.lua".to_string()]);
+    let result = cli::run_cli(&[
+        "exe".to_string(),
+        "definitely_nonexistent_script_xyz.lua".to_string(),
+    ]);
     assert!(result.is_err());
 }
 
