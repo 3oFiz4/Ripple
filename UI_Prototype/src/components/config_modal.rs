@@ -1,4 +1,5 @@
 use crate::code_themes::{CodeTheme, CODE_THEMES};
+use crate::components::anim::{hover_factor, lerp_color, paint_click_ripple};
 use crate::components::icons::{IconButton, VectorIcon};
 use crate::state::AppAction;
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
@@ -62,9 +63,9 @@ impl ConfigModal {
             .fixed_size(Vec2::new(modal_w, modal_h))
             .frame(
                 Frame::new()
-                    .fill(Palette::SURFACE_CHROME)
+                    .fill(Palette::PURE_BLACK)
                     .stroke(Stroke::new(1.0, Palette::BORDER_SUBTLE))
-                    .corner_radius(egui::CornerRadius::same(8))
+                    .corner_radius(egui::CornerRadius::ZERO)
                     .inner_margin(Margin::same((18.0 * s).clamp(12.0, 24.0) as i8)),
             )
             .show(ctx, |ui| {
@@ -130,13 +131,14 @@ impl ConfigModal {
                                     .font(Fonts::regular(small_fs))
                                     .color(Palette::TEXT_MUTED),
                             )
-                            .fill(Palette::SURFACE_ELEVATED)
+                            .fill(Palette::PURE_BLACK)
                             .stroke(Stroke::new(1.0, Palette::BORDER_HAIRLINE))
-                            .corner_radius(egui::CornerRadius::same(4)),
+                            .corner_radius(egui::CornerRadius::ZERO),
                         );
                         if reset.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
+                        paint_click_ripple(ui, reset.id, reset.rect, &reset, Palette::TEXT_PRIMARY);
                         if reset.clicked() {
                             actions.push(AppAction::SetUiScale(1.0));
                         }
@@ -180,7 +182,7 @@ impl ConfigModal {
 
                 ui.add_space(8.0);
 
-                // Segmented preset pills
+                // Sharp 0px segmented preset chips with hover + click ripple
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for preset in [0.75_f32, 0.85, 1.0, 1.15, 1.30] {
@@ -188,7 +190,7 @@ impl ConfigModal {
                         let fill = if active {
                             Palette::ACTIVE_BG
                         } else {
-                            Palette::SURFACE_ELEVATED
+                            Palette::PURE_BLACK
                         };
                         let border = if active {
                             Stroke::new(1.0, Palette::BORDER_STRONG)
@@ -212,11 +214,12 @@ impl ConfigModal {
                             )
                             .fill(fill)
                             .stroke(border)
-                            .corner_radius(egui::CornerRadius::same(5)),
+                            .corner_radius(egui::CornerRadius::ZERO),
                         );
                         if btn.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
+                        paint_click_ripple(ui, btn.id, btn.rect, &btn, Palette::TEXT_PRIMARY);
                         if btn.clicked() {
                             actions.push(AppAction::SetUiScale(preset));
                         }
@@ -279,23 +282,27 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 
-    let bg = if is_active {
+    let t = hover_factor(ui, resp.id, resp.hovered());
+    let base_bg = if is_active {
         Palette::SURFACE_ELEVATED
-    } else if resp.hovered() {
-        Palette::HOVER_BG
     } else {
-        Palette::SURFACE_CHROME
+        Palette::PURE_BLACK
     };
-    let border = if is_active {
-        Stroke::new(1.0, theme.keyword)
-    } else if resp.hovered() {
-        Stroke::new(1.0, Palette::BORDER_SUBTLE)
+    let bg = lerp_color(base_bg, Palette::HOVER_BG, t);
+    let border_col = if is_active {
+        theme.keyword
     } else {
-        Stroke::new(1.0, Palette::BORDER_HAIRLINE)
+        lerp_color(Palette::BORDER_HAIRLINE, Palette::BORDER_STRONG, t)
     };
 
-    ui.painter()
-        .rect(rect, 6.0, bg, border, egui::StrokeKind::Inside);
+    ui.painter().rect(
+        rect,
+        0.0,
+        bg,
+        Stroke::new(1.0, border_col),
+        egui::StrokeKind::Inside,
+    );
+    paint_click_ripple(ui, resp.id, rect, &resp, theme.keyword);
 
     let inner = rect.shrink2(Vec2::new(10.0, 0.0));
     let mut row_ui = ui.new_child(
@@ -305,24 +312,23 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
     );
     row_ui.spacing_mut().item_spacing.x = 8.0;
 
-    // Small active indicator dot
+    // Sharp square active indicator
     let (dot_rect, _) = row_ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
     if is_active {
-        row_ui
-            .painter()
-            .circle_filled(dot_rect.center(), 3.0, theme.keyword);
+        row_ui.painter().rect_filled(dot_rect, 0.0, theme.keyword);
     } else {
-        row_ui.painter().circle_stroke(
-            dot_rect.center(),
-            2.5,
+        row_ui.painter().rect_stroke(
+            dot_rect,
+            0.0,
             Stroke::new(1.0, Palette::BORDER_STRONG),
+            egui::StrokeKind::Inside,
         );
     }
 
     let name_color = if is_active {
         Palette::TEXT_PRIMARY
     } else {
-        Palette::TEXT_SECONDARY
+        lerp_color(Palette::TEXT_SECONDARY, Palette::TEXT_PRIMARY, t)
     };
     row_ui.label(
         RichText::new(theme.name)
@@ -334,12 +340,12 @@ fn show_theme_row(ui: &mut Ui, theme: &CodeTheme, is_active: bool, font_size: f3
             .color(name_color),
     );
 
-    // Right side: 4 mini color swatches previewing keyword, function, string, ident
+    // Right side: 4 sharp 0px color swatches previewing keyword, function, string, ident
     row_ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         for swatch in [theme.ident, theme.string, theme.function, theme.keyword] {
             let (swatch_rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-            ui.painter().rect_filled(swatch_rect, 2.5, swatch);
+            ui.painter().rect_filled(swatch_rect, 0.0, swatch);
         }
     });
 

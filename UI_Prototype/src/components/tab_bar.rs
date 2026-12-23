@@ -1,11 +1,12 @@
-use crate::components::icons::{paint_vector_icon, VectorIcon};
+use crate::components::anim::{hover_factor, lerp_color, paint_click_ripple};
+use crate::components::icons::{paint_vector_icon, IconButton, VectorIcon};
 use crate::state::{AppAction, ScriptEntry};
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
 use eframe::egui::{
     self, Align, Color32, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2,
 };
 
-/// Docked bottom bar hosting monitored script tabs and the right-aligned Attach/Inject pill.
+/// Docked bottom bar hosting monitored script tabs and the icon-only Injector button.
 pub struct BottomTabBar<'a> {
     scripts: &'a [ScriptEntry],
     monitored_tabs: &'a [usize],
@@ -53,7 +54,7 @@ impl<'a> BottomTabBar<'a> {
         let right_col_w = if m.show_sidebar_inline {
             m.sidebar_w
         } else {
-            (116.0 * s).clamp(96.0, 148.0)
+            (46.0 * s).clamp(38.0, 56.0)
         };
         let split_x = (bar_rect.right() - right_col_w).max(bar_rect.left() + 100.0);
 
@@ -114,10 +115,10 @@ impl<'a> BottomTabBar<'a> {
                 });
             });
 
-        // 2. Right-docked Attach / Inject pill button
+        // 2. Right-docked icon-only Injector button (no "Attach" label)
         let right_rect = Rect::from_min_max(
-            Pos2::new(split_x + (12.0 * s).clamp(8.0, 16.0), bar_rect.top() + 1.0),
-            Pos2::new(bar_rect.right() - (12.0 * s).clamp(8.0, 16.0), bar_rect.bottom()),
+            Pos2::new(split_x + (10.0 * s).clamp(6.0, 14.0), bar_rect.top() + 1.0),
+            Pos2::new(bar_rect.right() - (10.0 * s).clamp(6.0, 14.0), bar_rect.bottom()),
         );
         let mut right_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -125,102 +126,45 @@ impl<'a> BottomTabBar<'a> {
                 .layout(Layout::left_to_right(Align::Center)),
         );
 
-        if show_attach_pill(&mut right_ui, self.is_attached, s, (bar_h - 11.0).max(20.0)) {
+        let inj_sz = Vec2::splat((26.0 * s).clamp(22.0, 34.0));
+        let (idle_fg, hover_fg, bg, hover_bg, border, hover_border, tip) = if self.is_attached {
+            (
+                Palette::ACCENT_GREEN,
+                Palette::ACCENT_GREEN_HOVER,
+                Palette::ACCENT_GREEN_BG,
+                Color32::from_rgb(12, 46, 26),
+                Stroke::new(1.0, Palette::ACCENT_GREEN_BORDER),
+                Stroke::new(1.0, Palette::ACCENT_GREEN),
+                "Attached (click to re-attach)",
+            )
+        } else {
+            (
+                Palette::TEXT_MUTED,
+                Palette::TEXT_PRIMARY,
+                Palette::PURE_BLACK,
+                Palette::HOVER_BG,
+                Stroke::new(1.0, Palette::BORDER_HAIRLINE),
+                Stroke::new(1.0, Palette::BORDER_STRONG),
+                "Attach / Inject",
+            )
+        };
+
+        if IconButton::new(VectorIcon::Injector, inj_sz, idle_fg, hover_fg)
+            .glyph_scale(0.68)
+            .bg(bg)
+            .hover_bg(hover_bg)
+            .border(border)
+            .hover_border(hover_border)
+            .ripple_color(hover_fg)
+            .tooltip(tip)
+            .show(&mut right_ui)
+            .clicked()
+        {
             action = Some(AppAction::ToggleAttach);
         }
 
         action
     }
-}
-
-fn show_attach_pill(ui: &mut Ui, is_attached: bool, scale: f32, height: f32) -> bool {
-    let label = if is_attached { "Attached" } else { "Attach" };
-    let tip = if is_attached {
-        "DLL attached (click to re-attach)"
-    } else {
-        "Attach / Inject DLL"
-    };
-
-    let font = Fonts::bold((11.5 * scale).clamp(9.5, 14.5));
-    let fg_idle = if is_attached {
-        Palette::ACCENT_GREEN
-    } else {
-        Palette::TEXT_SECONDARY
-    };
-    let fg_hover = if is_attached {
-        Palette::ACCENT_GREEN_HOVER
-    } else {
-        Palette::TEXT_PRIMARY
-    };
-
-    let galley = ui.fonts(|f| f.layout_no_wrap(label.to_owned(), font, fg_idle));
-    let pad_x = (10.0 * scale).clamp(7.0, 14.0);
-    let icon_sz = (13.0 * scale).clamp(11.0, 18.0);
-    let icon_gap = (7.0 * scale).clamp(5.0, 10.0);
-    let pill_w = (pad_x * 2.0 + icon_sz + icon_gap + galley.size().x).ceil();
-
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(pill_w, height), Sense::click());
-    let resp = resp.on_hover_text(tip);
-
-    if ui.is_rect_visible(rect) {
-        let hot = resp.hovered() || resp.is_pointer_button_down_on();
-        if hot {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-
-        let (bg, border, fg) = if is_attached {
-            (
-                if hot {
-                    Color32::from_rgb(12, 46, 26)
-                } else {
-                    Palette::ACCENT_GREEN_BG
-                },
-                Stroke::new(
-                    1.0,
-                    if hot {
-                        Palette::ACCENT_GREEN
-                    } else {
-                        Palette::ACCENT_GREEN_BORDER
-                    },
-                ),
-                if hot { fg_hover } else { fg_idle },
-            )
-        } else {
-            (
-                if hot {
-                    Palette::HOVER_BG
-                } else {
-                    Palette::SURFACE_ELEVATED
-                },
-                Stroke::new(
-                    1.0,
-                    if hot {
-                        Palette::BORDER_STRONG
-                    } else {
-                        Palette::BORDER_SUBTLE
-                    },
-                ),
-                if hot { fg_hover } else { fg_idle },
-            )
-        };
-
-        ui.painter()
-            .rect(rect, 5.0, bg, border, egui::StrokeKind::Inside);
-
-        let icon_rect = Rect::from_center_size(
-            Pos2::new(rect.left() + pad_x + icon_sz * 0.5, rect.center().y),
-            Vec2::splat(icon_sz),
-        );
-        paint_vector_icon(ui.painter(), VectorIcon::Injector, icon_rect, fg, 1.4);
-
-        let text_pos = Pos2::new(
-            icon_rect.right() + icon_gap,
-            rect.center().y - galley.size().y * 0.5,
-        );
-        ui.painter().galley(text_pos, galley, fg);
-    }
-
-    resp.clicked()
 }
 
 fn show_tab_pill(
@@ -271,41 +215,38 @@ fn show_tab_pill(
     }
 
     if ui.is_rect_visible(rect) {
-        let bg = if is_active {
+        let t = hover_factor(ui, resp.id, resp.hovered());
+        let close_t = hover_factor(ui, close_resp.id, close_resp.hovered());
+
+        let base_bg = if is_active {
             Palette::SURFACE_ELEVATED
-        } else if resp.hovered() {
-            Palette::HOVER_BG
         } else {
-            Color32::TRANSPARENT
+            Palette::PURE_BLACK
         };
-        let border = if is_active {
-            Stroke::new(1.0, Palette::BORDER_SUBTLE)
-        } else if resp.hovered() {
-            Stroke::new(1.0, Palette::BORDER_HAIRLINE)
+        let bg = lerp_color(base_bg, Palette::HOVER_BG, t);
+
+        let base_border = if is_active {
+            Palette::BORDER_STRONG
         } else {
-            Stroke::NONE
+            Palette::BORDER_HAIRLINE
         };
+        let border_col = lerp_color(base_border, Palette::BORDER_STRONG, t);
 
-        ui.painter()
-            .rect(rect, 5.0, bg, border, egui::StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            0.0,
+            bg,
+            Stroke::new(1.0, border_col),
+            egui::StrokeKind::Inside,
+        );
 
-        // Crisp top accent bar on active tab
-        if is_active {
-            ui.painter().line_segment(
-                [
-                    Pos2::new(rect.left() + 6.0, rect.top() + 1.0),
-                    Pos2::new(rect.right() - 6.0, rect.top() + 1.0),
-                ],
-                Stroke::new(1.5, Palette::TEXT_PRIMARY),
-            );
-        }
+        // Clipped click ripple inside sharp 0px tab
+        paint_click_ripple(ui, resp.id, rect, &resp, Palette::TEXT_PRIMARY);
 
         let text_color = if is_active {
             Palette::TEXT_PRIMARY
-        } else if resp.hovered() {
-            Palette::TEXT_SECONDARY
         } else {
-            Palette::TEXT_MUTED
+            lerp_color(Palette::TEXT_MUTED, Palette::TEXT_PRIMARY, t)
         };
         let label_pos = Pos2::new(
             rect.left() + pad_x,
@@ -313,18 +254,20 @@ fn show_tab_pill(
         );
         ui.painter().galley(label_pos, label_galley, text_color);
 
-        // Crisp vector close `×` glyph
-        if close_resp.hovered() {
-            ui.painter()
-                .rect_filled(close_rect, 3.0, Palette::ACTIVE_BG);
+        // Crisp vector close `×` glyph with hover fill
+        if close_t > 0.01 {
+            ui.painter().rect_filled(
+                close_rect,
+                0.0,
+                lerp_color(Color32::TRANSPARENT, Palette::ACTIVE_BG, close_t),
+            );
         }
-        let close_color = if close_resp.hovered() {
-            Palette::TEXT_PRIMARY
-        } else if is_active || resp.hovered() {
+        let close_base = if is_active {
             Palette::TEXT_MUTED
         } else {
             Palette::TEXT_SUBTLE
         };
+        let close_color = lerp_color(close_base, Palette::ACCENT_RED_HOVER, close_t);
         paint_vector_icon(
             ui.painter(),
             VectorIcon::Close,
