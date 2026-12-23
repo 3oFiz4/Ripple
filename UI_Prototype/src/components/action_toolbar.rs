@@ -1,3 +1,4 @@
+use crate::components::anim::{hover_factor, lerp_color, paint_click_ripple};
 use crate::components::icons::{paint_vector_icon, IconButton, VectorIcon};
 use crate::state::AppAction;
 use crate::theme::{Fonts, Palette};
@@ -59,33 +60,39 @@ impl ScriptActionGroup {
         );
         group_ui.spacing_mut().item_spacing.x = gap;
 
-        // 1. Primary Run pill (`▶ Run`)
+        // 1. Primary Run button (`▶ Run`) with sharp 0px corners, hover easing & emerald ripple
         let (run_rect, run_resp) =
             group_ui.allocate_exact_size(Vec2::new(run_w, btn_h), Sense::click());
         let run_resp = run_resp.on_hover_text("Execute script");
         if group_ui.is_rect_visible(run_rect) {
             let hot = run_resp.hovered() || run_resp.is_pointer_button_down_on();
-            if hot {
+            if run_resp.hovered() {
                 group_ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let bg = if hot {
-                egui::Color32::from_rgb(12, 46, 26)
-            } else {
-                Palette::ACCENT_GREEN_BG
-            };
-            let border = if hot {
-                Stroke::new(1.0, Palette::ACCENT_GREEN)
-            } else {
-                Stroke::new(1.0, Palette::ACCENT_GREEN_BORDER)
-            };
-            let fg = if hot {
-                Palette::ACCENT_GREEN_HOVER
-            } else {
-                Palette::ACCENT_GREEN
-            };
-            group_ui
-                .painter()
-                .rect(run_rect, 5.0, bg, border, egui::StrokeKind::Inside);
+            let t = hover_factor(&group_ui, run_resp.id, hot);
+            let bg = lerp_color(
+                Palette::ACCENT_GREEN_BG,
+                egui::Color32::from_rgb(12, 46, 26),
+                t,
+            );
+            let border_col = lerp_color(Palette::ACCENT_GREEN_BORDER, Palette::ACCENT_GREEN, t);
+            let fg = lerp_color(Palette::ACCENT_GREEN, Palette::ACCENT_GREEN_HOVER, t);
+
+            group_ui.painter().rect(
+                run_rect,
+                0.0,
+                bg,
+                Stroke::new(1.0, border_col),
+                egui::StrokeKind::Inside,
+            );
+
+            paint_click_ripple(
+                &group_ui,
+                run_resp.id,
+                run_rect,
+                &run_resp,
+                Palette::ACCENT_GREEN_HOVER,
+            );
 
             let icon_rect = Rect::from_center_size(
                 Pos2::new(run_rect.left() + run_pad_x + run_icon_sz * 0.5, run_rect.center().y),
@@ -198,12 +205,13 @@ impl ScriptActionGroup {
         if IconButton::new(
             VectorIcon::Diamond,
             size,
-            Palette::TEXT_MUTED,
+            Palette::ACCENT_RED,
             Palette::ACCENT_RED_HOVER,
         )
         .glyph_scale(0.56)
         .stroke_width(stroke)
         .hover_bg(Palette::ACCENT_RED_BG)
+        .ripple_color(Palette::ACCENT_RED_HOVER)
         .tooltip("Remove script from collection")
         .show(&mut group_ui)
         .clicked()

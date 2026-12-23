@@ -1,5 +1,6 @@
 use crate::code_themes::CodeTheme;
 use crate::components::action_toolbar::{ActionGroupSize, ScriptActionGroup};
+use crate::components::anim::{hover_factor, lerp_color, paint_click_ripple};
 use crate::components::syntax::highlight_code;
 use crate::state::{AppAction, ScriptEntry};
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
@@ -99,9 +100,9 @@ impl<'a> CodeEditor<'a> {
                 header_ui.allocate_exact_size(Vec2::new(edit_w, edit_h), Sense::hover());
             header_ui.painter().rect(
                 box_rect,
-                4.0,
-                Palette::SURFACE_ELEVATED,
-                Stroke::new(1.0, Palette::ACCENT_BLUE),
+                0.0,
+                Palette::PURE_BLACK,
+                Stroke::new(1.0, Palette::TEXT_PRIMARY),
                 egui::StrokeKind::Inside,
             );
             let mut input_ui = header_ui.new_child(
@@ -143,16 +144,28 @@ impl<'a> CodeEditor<'a> {
             let chip_resp = chip_resp.on_hover_text("Click to rename file");
 
             if header_ui.is_rect_visible(chip_rect) {
+                let t = hover_factor(&header_ui, chip_resp.id, chip_resp.hovered());
                 if chip_resp.hovered() {
                     header_ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                }
+                if t > 0.01 {
+                    let fill = lerp_color(egui::Color32::TRANSPARENT, Palette::HOVER_BG, t);
+                    let border_col = lerp_color(egui::Color32::TRANSPARENT, Palette::BORDER_SUBTLE, t);
                     header_ui.painter().rect(
                         chip_rect,
-                        4.0,
-                        Palette::SURFACE_ELEVATED,
-                        Stroke::new(1.0, Palette::BORDER_SUBTLE),
+                        0.0,
+                        fill,
+                        Stroke::new(1.0, border_col),
                         egui::StrokeKind::Inside,
                     );
                 }
+                paint_click_ripple(
+                    &header_ui,
+                    chip_resp.id,
+                    chip_rect,
+                    &chip_resp,
+                    Palette::TEXT_PRIMARY,
+                );
                 let text_pos = Pos2::new(
                     chip_rect.left() + chip_pad_x,
                     chip_rect.center().y - galley.size().y * 0.5,
@@ -184,8 +197,8 @@ impl<'a> CodeEditor<'a> {
             if header_ui.is_rect_visible(badge_rect) {
                 header_ui.painter().rect(
                     badge_rect,
-                    4.0,
-                    Palette::SURFACE_ELEVATED,
+                    0.0,
+                    Palette::PURE_BLACK,
                     Stroke::new(1.0, Palette::BORDER_HAIRLINE),
                     egui::StrokeKind::Inside,
                 );
