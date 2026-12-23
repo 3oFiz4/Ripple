@@ -4,12 +4,10 @@ use crate::components::status_bar::StatusTelemetry;
 use crate::components::window_controls::WindowControls;
 use crate::state::{AppAction, AppState};
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
-use eframe::egui::{self, Align, Layout, RichText, Sense, TextureHandle, Ui, Vec2, ViewportCommand};
+use eframe::egui::{self, Align, Layout, Pos2, RichText, Sense, Stroke, TextureHandle, Ui, Vec2, ViewportCommand};
 
-/// Frameless top Window Bar:
-/// Compact height matching status text height + small vertical padding,
-/// vertically centering Logo (`icon.png`), `Ripple` + `v1.1`, `StatusTelemetry`,
-/// and bracketed `WindowControls` (`[ _ ]`, `[ □ ]`, `[ X ]`).
+/// Frameless top header bar styled after Vercel & TradingView:
+/// Brand lockup + version badge | live telemetry status pills | settings + window controls.
 pub struct TitleBar<'a> {
     state: &'a AppState,
     logo: Option<&'a TextureHandle>,
@@ -51,78 +49,97 @@ impl<'a> TitleBar<'a> {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
 
-            // Left margin & exported logo (`asset/1x/icon.png`) resized to fit the compact bar
-            ui.add_space((14.0 * s).clamp(8.0, 20.0));
-            let logo_h = (17.0 * s).clamp(14.0, 22.0);
+            // Left padding + Logo
+            ui.add_space((14.0 * s).clamp(10.0, 20.0));
+            let logo_h = (18.0 * s).clamp(14.0, 24.0);
             let logo_source = match self.logo {
                 Some(tex) => LogoSource::Texture(tex),
                 None => LogoSource::Placeholder,
             };
             LogoBadge::new(logo_source, logo_h).show(ui);
-            ui.add_space((10.0 * s).clamp(6.0, 14.0));
+            ui.add_space((9.0 * s).clamp(6.0, 14.0));
 
-            // Brand Title: `Ripple` and `v1.1` vertically center-aligned on the bar midline
+            // Brand name
             ui.label(
                 RichText::new(&self.state.app_name)
-                    .font(Fonts::bold((16.0 * s).clamp(13.0, 20.0)))
-                    .color(Palette::BRAND_WHITE)
-                    .extra_letter_spacing((1.8 * s).clamp(0.8, 2.4)),
+                    .font(Fonts::bold((14.5 * s).clamp(12.0, 20.0)))
+                    .color(Palette::TEXT_PRIMARY)
+                    .extra_letter_spacing((0.6 * s).clamp(0.3, 1.2)),
             );
-            ui.add_space((4.0 * s).clamp(2.0, 6.0));
-            ui.label(
-                RichText::new(&self.state.version)
-                    .font(Fonts::light((12.0 * s).clamp(9.5, 15.0)))
-                    .color(Palette::VERSION_GRAY)
-                    .extra_letter_spacing((0.6 * s).clamp(0.3, 1.0)),
-            );
+            ui.add_space((8.0 * s).clamp(5.0, 12.0));
 
-            // Responsive gap before telemetry strip
-            let status_gap = (44.0 * s).clamp(14.0, 60.0);
-            ui.add_space(status_gap);
+            // Vercel-style bordered version pill
+            show_version_pill(ui, &self.state.version, s);
 
-            // Runtime telemetry indicators (`/ RBX_DAEMON: ... / + ...`)
+            // Hairline vertical divider between brand and telemetry
+            if self.metrics.show_full_status || self.metrics.compact_status {
+                ui.add_space((14.0 * s).clamp(10.0, 20.0));
+                draw_vertical_divider(ui, (16.0 * s).clamp(12.0, 22.0));
+                ui.add_space((14.0 * s).clamp(10.0, 20.0));
+            }
+
+            // Runtime telemetry status pills
             StatusTelemetry::new(&self.state.status, self.metrics).show(ui);
 
-            // Right-aligned bracketed window controls (`[ _ ]`, `[ □ ]`, `[ X ]`)
-            // with mini gray Configuration gear icon right before `[ _ ]`.
+            // Right-aligned controls: drawer toggle (narrow), settings gear, divider, window controls
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space((12.0 * s).clamp(8.0, 18.0));
+                ui.add_space((10.0 * s).clamp(6.0, 14.0));
                 WindowControls::new(self.metrics).show(ui);
 
-                // Mini gray-ish Configuration gear icon right before `[ _ ]`
-                ui.add_space((8.0 * s).clamp(5.0, 12.0));
-                let gear_btn_size = Vec2::splat((20.0 * s).clamp(16.0, 26.0));
-                let gear_idle = if self.state.config_open {
-                    Palette::BRAND_WHITE
-                } else {
-                    eframe::egui::Color32::from_rgb(138, 138, 138)
-                };
-                if IconButton::new(
+                ui.add_space((8.0 * s).clamp(6.0, 12.0));
+                draw_vertical_divider(ui, (16.0 * s).clamp(12.0, 22.0));
+                ui.add_space((8.0 * s).clamp(6.0, 12.0));
+
+                let btn_size = Vec2::new((26.0 * s).clamp(22.0, 34.0), (24.0 * s).clamp(20.0, 32.0));
+                let mut gear_btn = IconButton::new(
                     VectorIcon::SettingsGear,
-                    gear_btn_size,
-                    gear_idle,
-                    Palette::CTRL_ICON_HOVER,
+                    btn_size,
+                    if self.state.config_open {
+                        Palette::TEXT_PRIMARY
+                    } else {
+                        Palette::TEXT_SECONDARY
+                    },
+                    Palette::TEXT_PRIMARY,
                 )
-                .glyph_scale(0.68)
-                .tooltip("Configuration")
-                .show(ui)
-                .clicked()
-                {
+                .glyph_scale(0.56)
+                .hover_bg(Palette::HOVER_BG)
+                .hover_border(Stroke::new(1.0, Palette::BORDER_SUBTLE))
+                .tooltip("Configuration");
+
+                if self.state.config_open {
+                    gear_btn = gear_btn
+                        .bg(Palette::SURFACE_ELEVATED)
+                        .border(Stroke::new(1.0, Palette::BORDER_STRONG));
+                }
+
+                if gear_btn.show(ui).clicked() {
                     action = Some(AppAction::ToggleConfig);
                 }
 
                 if !self.metrics.show_sidebar_inline {
-                    ui.add_space(10.0);
-                    if IconButton::new(
+                    ui.add_space((6.0 * s).clamp(4.0, 10.0));
+                    let mut drawer_btn = IconButton::new(
                         VectorIcon::MenuBars,
-                        Vec2::splat((18.0 * s).clamp(16.0, 22.0)),
-                        Palette::CTRL_ICON,
-                        Palette::CTRL_ICON_HOVER,
+                        btn_size,
+                        if self.state.mobile_sidebar_open {
+                            Palette::TEXT_PRIMARY
+                        } else {
+                            Palette::TEXT_SECONDARY
+                        },
+                        Palette::TEXT_PRIMARY,
                     )
-                    .tooltip("Toggle scripts panel")
-                    .show(ui)
-                    .clicked()
-                    {
+                    .glyph_scale(0.58)
+                    .hover_bg(Palette::HOVER_BG)
+                    .hover_border(Stroke::new(1.0, Palette::BORDER_SUBTLE))
+                    .tooltip("Toggle scripts panel");
+
+                    if self.state.mobile_sidebar_open {
+                        drawer_btn = drawer_btn
+                            .bg(Palette::SURFACE_ELEVATED)
+                            .border(Stroke::new(1.0, Palette::BORDER_STRONG));
+                    }
+
+                    if drawer_btn.show(ui).clicked() {
                         action = Some(AppAction::ToggleDrawer);
                     }
                 }
@@ -130,5 +147,40 @@ impl<'a> TitleBar<'a> {
         });
 
         action
+    }
+}
+
+fn show_version_pill(ui: &mut Ui, version: &str, scale: f32) {
+    let font = Fonts::regular((10.5 * scale).clamp(9.0, 13.5));
+    let galley = ui.fonts(|f| f.layout_no_wrap(version.to_owned(), font, Palette::TEXT_MUTED));
+    let pad_x = (6.0 * scale).clamp(4.0, 9.0);
+    let h = (18.0 * scale).clamp(15.0, 24.0);
+    let w = (galley.size().x + pad_x * 2.0).ceil();
+
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            4.0,
+            Palette::SURFACE_ELEVATED,
+            Stroke::new(1.0, Palette::BORDER_SUBTLE),
+            egui::StrokeKind::Inside,
+        );
+        let text_pos = Pos2::new(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(text_pos, galley, Palette::TEXT_MUTED);
+    }
+}
+
+fn draw_vertical_divider(ui: &mut Ui, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(1.0, height), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let x = rect.center().x.round() + 0.5;
+        ui.painter().line_segment(
+            [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+            Stroke::new(1.0, Palette::BORDER_SUBTLE),
+        );
     }
 }

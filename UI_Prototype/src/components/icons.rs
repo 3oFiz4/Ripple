@@ -9,15 +9,24 @@ pub enum VectorIcon {
     Injector,
     SettingsGear,
     MenuBars,
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
 }
 
-/// Reusable React-like `IconButton` component.
+/// Reusable React-like `IconButton` component with optional Vercel-style rounded hover pill.
 pub struct IconButton<'a> {
     icon: VectorIcon,
     size: Vec2,
     glyph_scale: f32,
     color: Color32,
     hover_color: Color32,
+    bg_color: Option<Color32>,
+    hover_bg: Option<Color32>,
+    border: Option<Stroke>,
+    hover_border: Option<Stroke>,
+    corner_radius: f32,
     stroke_width: f32,
     tooltip: Option<&'a str>,
 }
@@ -30,7 +39,12 @@ impl<'a> IconButton<'a> {
             glyph_scale: 1.0,
             color,
             hover_color,
-            stroke_width: 1.6,
+            bg_color: None,
+            hover_bg: None,
+            border: None,
+            hover_border: None,
+            corner_radius: 5.0,
+            stroke_width: 1.5,
             tooltip: None,
         }
     }
@@ -42,6 +56,26 @@ impl<'a> IconButton<'a> {
 
     pub fn stroke_width(mut self, width: f32) -> Self {
         self.stroke_width = width;
+        self
+    }
+
+    pub fn bg(mut self, bg: Color32) -> Self {
+        self.bg_color = Some(bg);
+        self
+    }
+
+    pub fn hover_bg(mut self, bg: Color32) -> Self {
+        self.hover_bg = Some(bg);
+        self
+    }
+
+    pub fn border(mut self, stroke: Stroke) -> Self {
+        self.border = Some(stroke);
+        self
+    }
+
+    pub fn hover_border(mut self, stroke: Stroke) -> Self {
+        self.hover_border = Some(stroke);
         self
     }
 
@@ -59,14 +93,32 @@ impl<'a> IconButton<'a> {
         };
 
         if ui.is_rect_visible(rect) {
-            let color = if response.hovered() || response.is_pointer_button_down_on() {
-                self.hover_color
-            } else {
-                self.color
-            };
+            let is_hot = response.hovered() || response.is_pointer_button_down_on();
+            let color = if is_hot { self.hover_color } else { self.color };
 
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+
+            let fill = if is_hot {
+                self.hover_bg.or(self.bg_color)
+            } else {
+                self.bg_color
+            };
+            let stroke = if is_hot {
+                self.hover_border.or(self.border)
+            } else {
+                self.border
+            };
+
+            if fill.is_some() || stroke.is_some() {
+                ui.painter().rect(
+                    rect,
+                    self.corner_radius,
+                    fill.unwrap_or(Color32::TRANSPARENT),
+                    stroke.unwrap_or(Stroke::NONE),
+                    egui::StrokeKind::Inside,
+                );
             }
 
             let icon_rect = Rect::from_center_size(rect.center(), rect.size() * self.glyph_scale);
@@ -197,6 +249,41 @@ pub fn paint_vector_icon(
             painter.line_segment([Pos2::new(c.x - hw, c.y - dy), Pos2::new(c.x + hw, c.y - dy)], stroke);
             painter.line_segment([Pos2::new(c.x - hw, c.y), Pos2::new(c.x + hw, c.y)], stroke);
             painter.line_segment([Pos2::new(c.x - hw, c.y + dy), Pos2::new(c.x + hw, c.y + dy)], stroke);
+        }
+
+        VectorIcon::Minimize => {
+            let hw = r * 0.65;
+            let y = (c.y + r * 0.15).round() + 0.5;
+            painter.line_segment([Pos2::new(c.x - hw, y), Pos2::new(c.x + hw, y)], stroke);
+        }
+
+        VectorIcon::Maximize => {
+            let half = r * 0.62;
+            let sq = Rect::from_center_size(c, Vec2::splat(half * 2.0));
+            painter.rect_stroke(sq, 1.5, stroke, egui::StrokeKind::Inside);
+        }
+
+        VectorIcon::Restore => {
+            let size = r * 0.98;
+            let offset = r * 0.22;
+            let front = Rect::from_center_size(Pos2::new(c.x - offset * 0.5, c.y + offset * 0.5), Vec2::splat(size));
+            let back_top = front.top() - offset;
+            let back_right = front.right() + offset;
+            painter.rect_stroke(front, 1.2, stroke, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [Pos2::new(front.left() + offset, back_top), Pos2::new(back_right, back_top)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(back_right, back_top), Pos2::new(back_right, front.bottom() - offset)],
+                stroke,
+            );
+        }
+
+        VectorIcon::Close => {
+            let d = r * 0.56;
+            painter.line_segment([Pos2::new(c.x - d, c.y - d), Pos2::new(c.x + d, c.y + d)], stroke);
+            painter.line_segment([Pos2::new(c.x + d, c.y - d), Pos2::new(c.x - d, c.y + d)], stroke);
         }
     }
 }
