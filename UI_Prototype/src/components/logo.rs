@@ -1,14 +1,17 @@
-use eframe::egui::{self, Color32, ColorImage, Pos2, Shape, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
+use eframe::egui::{
+    self, Color32, ColorImage, Pos2, Shape, Stroke, TextureFilter, TextureHandle, TextureOptions,
+    Ui, Vec2,
+};
 use std::f32::consts::TAU;
 
 const EMBEDDED_ICON_PNG: &[u8] = include_bytes!("../../asset/1x/icon.png");
 
-/// Maximum texture dimension used for the title-bar logo (crisp even at high DPI,
-/// and guaranteed well below every GPU's `max_texture_side`).
-const LOGO_MAX_TEXTURE_SIDE: u32 = 128;
+/// High-resolution base texture size paired with GPU trilinear mipmapping so thin strokes
+/// remain silky-smooth when rendered at 16-28px across any DPI.
+const LOGO_MAX_TEXTURE_SIDE: u32 = 256;
 
 /// Load `asset/1x/icon.png` from disk (or embedded fallback) using `eframe` alone,
-/// automatically downscaling oversized images with a premultiplied-alpha box filter.
+/// downscaling with a full-coverage premultiplied-alpha area filter and trilinear mipmaps.
 pub fn load_logo_texture(ctx: &egui::Context) -> Option<TextureHandle> {
     let bytes = std::fs::read("asset/1x/icon.png")
         .ok()
@@ -18,68 +21,110 @@ pub fn load_logo_texture(ctx: &egui::Context) -> Option<TextureHandle> {
     let max_side = LOGO_MAX_TEXTURE_SIDE.min(gpu_limit);
 
     let (w, h, rgba) = if icon.width > max_side || icon.height > max_side {
-        downscale_rgba(&icon.rgba, icon.width, icon.height, max_side)
+        downscale_area_rgba(&icon.rgba, icon.width, icon.height, max_side)
     } else {
         (icon.width, icon.height, icon.rgba)
     };
 
     let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-    Some(ctx.load_texture("ripple_logo_icon", image, TextureOptions::LINEAR))
+    let options = TextureOptions {
+        magnification: TextureFilter::Linear,
+        minification: TextureFilter::Linear,
+        mipmap_mode: Some(TextureFilter::Linear),
+        ..Default::default()
+    };
+    Some(ctx.load_texture("ripple_logo_icon", image, options))
 }
 
-/// Fast, high-quality premultiplied-alpha supersampled downscaler for crisp anti-aliased icons.
-/// Caps per-cell samples to 4x4 so even 4K+ PNGs downscale in < 5ms in unoptimized debug builds.
-fn downscale_rgba(src: &[u8], src_w: u32, src_h: u32, max_side: u32) -> (u32, u32, Vec<u8>) {
+/// Full-coverage separable premultiplied-alpha area downscaler (zero skipped pixels)
+/// to eliminate jagged aliasing on thin vector logo lines.
+fn downscale_area_rgba(src: &[u8], src_w: u32, src_h: u32, max_side: u32) -> (u32, u32, Vec<u8>) {
     let scale = (max_side as f32 / src_w.max(src_h) as f32).min(1.0);
     let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
     let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
 
-    let mut dst = vec![0u8; (dst_w * dst_h * 4) as usize];
     let sw = src_w as usize;
+    let sh = src_h as usize;
+    let dw = dst_w as usize;
+    let dh = dst_h as usize;
 
-    for dy in 0..dst_h {
-        let y0 = ((dy as u64 * src_h as u64) / dst_h as u64) as u32;
-        let y1 = ((((dy + 1) as u64 * src_h as u64) / dst_h as u64) as u32)
-            .max(y0 + 1)
-            .min(src_h);
-        let step_y = ((y1 - y0) / 4).max(1);
+    // Pass 1: Horizontal area average (premultiplied f32) from sw -> dw
+    let mut mid = vec![0.0_f32; sh * dw * 4];
+    for sy in 0..sh {
+        let src_row = sy * sw * 4;
+        let mid_row = sy * dw * 4;
+        for dx in 0..dw {
+            let x0 = (dx as f32 * sw as f32) / dw as f32;
+            let x1 = ((dx + 1) as f32 * sw as f32) / dw as f32;
+            let ix0 = x0.floor() as usize;
+            let ix1 = (x1.ceil() as usize).min(sw);
 
-        for dx in 0..dst_w {
-            let x0 = ((dx as u64 * src_w as u64) / dst_w as u64) as u32;
-            let x1 = ((((dx + 1) as u64 * src_w as u64) / dst_w as u64) as u32)
-                .max(x0 + 1)
-                .min(src_w);
-            let step_x = ((x1 - x0) / 4).max(1);
+            let mut r = 0.0_f32;
+            let mut g = 0.0_f32;
+            let mut b = 0.0_f32;
+            let mut a = 0.0_f32;
+            let mut wsum = 0.0_f32;
 
-            let mut sum_r: u64 = 0;
-            let mut sum_g: u64 = 0;
-            let mut sum_b: u64 = 0;
-            let mut sum_a: u64 = 0;
-            let mut count: u64 = 0;
-
-            let mut sy = y0;
-            while sy < y1 {
-                let row_off = sy as usize * sw;
-                let mut sx = x0;
-                while sx < x1 {
-                    let idx = (row_off + sx as usize) * 4;
-                    let a = src[idx + 3] as u64;
-                    sum_r += src[idx] as u64 * a;
-                    sum_g += src[idx + 1] as u64 * a;
-                    sum_b += src[idx + 2] as u64 * a;
-                    sum_a += a;
-                    count += 1;
-                    sx += step_x;
-                }
-                sy += step_y;
+            for sx in ix0..ix1 {
+                let left = (sx as f32).max(x0);
+                let right = ((sx + 1) as f32).min(x1);
+                let w = (right - left).max(0.0);
+                let idx = src_row + sx * 4;
+                let sa = src[idx + 3] as f32 / 255.0;
+                let wa = w * sa;
+                r += src[idx] as f32 * wa;
+                g += src[idx + 1] as f32 * wa;
+                b += src[idx + 2] as f32 * wa;
+                a += sa * w;
+                wsum += w;
             }
 
-            let out_idx = ((dy * dst_w + dx) * 4) as usize;
-            if sum_a > 0 && count > 0 {
-                dst[out_idx] = (sum_r / sum_a).min(255) as u8;
-                dst[out_idx + 1] = (sum_g / sum_a).min(255) as u8;
-                dst[out_idx + 2] = (sum_b / sum_a).min(255) as u8;
-                dst[out_idx + 3] = (sum_a / count).min(255) as u8;
+            let out = mid_row + dx * 4;
+            if wsum > 0.0 {
+                mid[out] = r / wsum;
+                mid[out + 1] = g / wsum;
+                mid[out + 2] = b / wsum;
+                mid[out + 3] = a / wsum;
+            }
+        }
+    }
+
+    // Pass 2: Vertical area average from sh -> dh and un-premultiply back to u8 RGBA
+    let mut dst = vec![0u8; dw * dh * 4];
+    for dy in 0..dh {
+        let y0 = (dy as f32 * sh as f32) / dh as f32;
+        let y1 = ((dy + 1) as f32 * sh as f32) / dh as f32;
+        let iy0 = y0.floor() as usize;
+        let iy1 = (y1.ceil() as usize).min(sh);
+
+        for dx in 0..dw {
+            let mut r = 0.0_f32;
+            let mut g = 0.0_f32;
+            let mut b = 0.0_f32;
+            let mut a = 0.0_f32;
+            let mut wsum = 0.0_f32;
+
+            for sy in iy0..iy1 {
+                let top = (sy as f32).max(y0);
+                let bot = ((sy + 1) as f32).min(y1);
+                let w = (bot - top).max(0.0);
+                let idx = (sy * dw + dx) * 4;
+                r += mid[idx] * w;
+                g += mid[idx + 1] * w;
+                b += mid[idx + 2] * w;
+                a += mid[idx + 3] * w;
+                wsum += w;
+            }
+
+            let out = (dy * dw + dx) * 4;
+            if wsum > 0.0 {
+                let alpha = (a / wsum).clamp(0.0, 1.0);
+                if alpha > 1e-4 {
+                    dst[out] = ((r / wsum) / alpha).round().clamp(0.0, 255.0) as u8;
+                    dst[out + 1] = ((g / wsum) / alpha).round().clamp(0.0, 255.0) as u8;
+                    dst[out + 2] = ((b / wsum) / alpha).round().clamp(0.0, 255.0) as u8;
+                    dst[out + 3] = (alpha * 255.0).round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
@@ -122,9 +167,13 @@ impl<'a> LogoBadge<'a> {
 
         match self.source {
             LogoSource::Texture(tex) => {
+                let snapped = egui::Rect::from_min_max(
+                    Pos2::new(rect.min.x.round(), rect.min.y.round()),
+                    Pos2::new(rect.max.x.round(), rect.max.y.round()),
+                );
                 ui.painter().image(
                     tex.id(),
-                    rect,
+                    snapped,
                     egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,
                 );

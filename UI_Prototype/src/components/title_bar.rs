@@ -161,8 +161,8 @@ fn show_version_pill(ui: &mut Ui, version: &str, scale: f32) {
     if ui.is_rect_visible(rect) {
         ui.painter().rect(
             rect,
-            4.0,
-            Palette::SURFACE_ELEVATED,
+            0.0,
+            Palette::PURE_BLACK,
             Stroke::new(1.0, Palette::BORDER_SUBTLE),
             egui::StrokeKind::Inside,
         );
