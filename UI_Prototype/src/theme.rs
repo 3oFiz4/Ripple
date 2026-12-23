@@ -7,12 +7,12 @@ pub struct Palette;
 
 #[allow(dead_code)]
 impl Palette {
-    // Core Surface Hierarchy (OLED canvas -> matte chrome -> elevated pills)
+    // Core Surface Hierarchy (True #000000 OLED black with subtle dark hover states)
     pub const PURE_BLACK: Color32 = Color32::from_rgb(0, 0, 0);
-    pub const SURFACE_CHROME: Color32 = Color32::from_rgb(10, 10, 10);
-    pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(17, 17, 17);
-    pub const HOVER_BG: Color32 = Color32::from_rgb(24, 24, 24);
-    pub const ACTIVE_BG: Color32 = Color32::from_rgb(34, 34, 34);
+    pub const SURFACE_CHROME: Color32 = Color32::from_rgb(0, 0, 0);
+    pub const SURFACE_ELEVATED: Color32 = Color32::from_rgb(8, 8, 8);
+    pub const HOVER_BG: Color32 = Color32::from_rgb(18, 18, 18);
+    pub const ACTIVE_BG: Color32 = Color32::from_rgb(28, 28, 28);
 
     // Hairline Borders
     pub const BORDER_HAIRLINE: Color32 = Color32::from_rgb(31, 31, 31);
@@ -175,34 +175,35 @@ pub fn configure_theme(ctx: &egui::Context) {
     let mut visuals = Visuals::dark();
     visuals.override_text_color = Some(Palette::TEXT_PRIMARY);
     visuals.panel_fill = Palette::PURE_BLACK;
-    visuals.window_fill = Palette::SURFACE_ELEVATED;
+    visuals.window_fill = Palette::PURE_BLACK;
     visuals.extreme_bg_color = Palette::PURE_BLACK;
-    visuals.faint_bg_color = Palette::SURFACE_CHROME;
+    visuals.faint_bg_color = Palette::PURE_BLACK;
     visuals.code_bg_color = Palette::PURE_BLACK;
     visuals.window_stroke = Stroke::new(1.0, Palette::BORDER_SUBTLE);
-    visuals.window_corner_radius = egui::CornerRadius::same(6);
+    visuals.window_corner_radius = egui::CornerRadius::ZERO;
     visuals.window_shadow = egui::Shadow::NONE;
     visuals.popup_shadow = egui::Shadow::NONE;
 
-    visuals.widgets.noninteractive.bg_fill = Palette::SURFACE_CHROME;
-    visuals.widgets.noninteractive.weak_bg_fill = Palette::SURFACE_CHROME;
+    visuals.widgets.noninteractive.bg_fill = Palette::PURE_BLACK;
+    visuals.widgets.noninteractive.weak_bg_fill = Palette::PURE_BLACK;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, Palette::BORDER_HAIRLINE);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Palette::TEXT_SECONDARY);
+    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
 
-    visuals.widgets.inactive.bg_fill = Palette::SURFACE_ELEVATED;
-    visuals.widgets.inactive.weak_bg_fill = Palette::SURFACE_ELEVATED;
+    visuals.widgets.inactive.bg_fill = Palette::PURE_BLACK;
+    visuals.widgets.inactive.weak_bg_fill = Palette::PURE_BLACK;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, Palette::BORDER_SUBTLE);
-    visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
 
     visuals.widgets.hovered.bg_fill = Palette::HOVER_BG;
     visuals.widgets.hovered.weak_bg_fill = Palette::HOVER_BG;
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, Palette::BORDER_STRONG);
-    visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
 
     visuals.widgets.active.bg_fill = Palette::ACTIVE_BG;
     visuals.widgets.active.weak_bg_fill = Palette::ACTIVE_BG;
     visuals.widgets.active.bg_stroke = Stroke::new(1.0, Palette::TEXT_PRIMARY);
-    visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
 
     visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(59, 130, 246, 56);
     visuals.selection.stroke = Stroke::new(1.0, Palette::TEXT_PRIMARY);

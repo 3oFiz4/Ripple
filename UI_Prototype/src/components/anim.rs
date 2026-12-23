@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Id, Pos2, Rect, Response, Stroke, Ui, Vec2};
+use eframe::egui::{Color32, Id, Pos2, Rect, Response, Stroke, Ui, Vec2};
 
 /// Lightweight per-widget click ripple state (Copy, 16 bytes, zero heap allocations).
 #[derive(Clone, Copy)]
