@@ -3,13 +3,15 @@ use crate::components::action_toolbar::{ActionGroupSize, ScriptActionGroup};
 use crate::components::syntax::highlight_code;
 use crate::state::{AppAction, ScriptEntry};
 use crate::theme::{Fonts, Palette, ResponsiveMetrics};
-use eframe::egui::{self, Align, Align2, Layout, Pos2, Rect, RichText, ScrollArea, Stroke, TextEdit, Ui, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
+    Vec2,
+};
 
-/// Responsive code editor pane combining:
-/// 1. Zero-padded line-number gutter (`01`, `02`, ..., dynamically scaled to height)
-/// 2. Crisp 1px vertical gutter separator
-/// 3. Live editable syntax-highlighted multiline code area
-/// 4. Top-right floating `EditorHeader` (`<filename>.lua  ▶  +  '+  ◇`)
+/// Vercel/TradingView-inspired code editor pane combining:
+/// 1. Docked 36px Editor Header strip (breadcrumb + editable filename + line count + Run/New/Clear toolbar)
+/// 2. Zero-padded line-number gutter with crisp 1px hairline separator
+/// 3. Live editable syntax-highlighted multiline code canvas on pure `#000000`
 pub struct CodeEditor<'a> {
     script: &'a mut ScriptEntry,
     script_index: usize,
@@ -44,23 +46,185 @@ impl<'a> CodeEditor<'a> {
     pub fn show(self, ui: &mut Ui) -> Option<AppAction> {
         let mut action = None;
         let m = self.metrics;
+        let s = m.scale;
         let pane_rect = ui.available_rect_before_wrap();
-        let bottom_pad = (18.0 * m.scale).clamp(10.0, 26.0);
-        let content_h = (pane_rect.height() - bottom_pad).max(m.line_height * 4.0);
-
-        // Compute how many line numbers to show: fill the visible viewport cleanly (25 at 1342x747)
-        // and expand automatically if the script has more lines or the window grows taller.
+        let filename = self.script.full_filename();
         let code_lines = self.script.content.split('\n').count().max(1);
+
+        // 1. Docked Editor Header Strip (aligned with Sidebar Header at `metrics.subheader_h`)
+        let (header_rect, _) =
+            ui.allocate_exact_size(Vec2::new(pane_rect.width(), m.subheader_h), Sense::hover());
+
+        if ui.is_rect_visible(header_rect) {
+            let painter = ui.painter();
+            painter.rect_filled(header_rect, 0.0, Palette::SURFACE_CHROME);
+            painter.line_segment(
+                [
+                    Pos2::new(header_rect.left(), header_rect.bottom() - 0.5),
+                    Pos2::new(header_rect.right(), header_rect.bottom() - 0.5),
+                ],
+                Stroke::new(1.0, Palette::BORDER_HAIRLINE),
+            );
+        }
+
+        let header_inner = header_rect.shrink2(Vec2::new((14.0 * s).clamp(10.0, 20.0), 0.0));
+        let mut header_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(header_inner)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        header_ui.spacing_mut().item_spacing.x = 0.0;
+
+        let name_font_size = (12.5 * s).clamp(10.5, 16.0);
+        let meta_font_size = (11.0 * s).clamp(9.5, 14.0);
+
+        if pane_rect.width() >= 480.0 {
+            header_ui.label(
+                RichText::new("workspace")
+                    .font(Fonts::regular(meta_font_size))
+                    .color(Palette::TEXT_SUBTLE),
+            );
+            header_ui.add_space((6.0 * s).clamp(4.0, 8.0));
+            header_ui.label(
+                RichText::new("/")
+                    .font(Fonts::light(meta_font_size))
+                    .color(Palette::TEXT_SUBTLE),
+            );
+            header_ui.add_space((6.0 * s).clamp(4.0, 8.0));
+        }
+
+        if self.is_renaming {
+            let edit_w = (170.0 * s).clamp(110.0, 240.0);
+            let edit_h = (22.0 * s).clamp(18.0, 28.0);
+            let (box_rect, _) =
+                header_ui.allocate_exact_size(Vec2::new(edit_w, edit_h), Sense::hover());
+            header_ui.painter().rect(
+                box_rect,
+                4.0,
+                Palette::SURFACE_ELEVATED,
+                Stroke::new(1.0, Palette::ACCENT_BLUE),
+                egui::StrokeKind::Inside,
+            );
+            let mut input_ui = header_ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(box_rect.shrink2(Vec2::new(6.0, 1.0)))
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            let resp = input_ui.add_sized(
+                Vec2::new((edit_w - 12.0).max(60.0), edit_h - 2.0),
+                TextEdit::singleline(self.rename_buffer)
+                    .id_salt(("rename_filename_input", self.script_index))
+                    .frame(false)
+                    .font(Fonts::bold(name_font_size))
+                    .text_color(Palette::TEXT_PRIMARY),
+            );
+
+            if *self.rename_focus_requested {
+                resp.request_focus();
+                *self.rename_focus_requested = false;
+            }
+
+            let esc_pressed = input_ui.input(|i| i.key_pressed(egui::Key::Escape));
+            let enter_pressed = input_ui.input(|i| i.key_pressed(egui::Key::Enter));
+
+            if esc_pressed {
+                action = Some(AppAction::CancelRename);
+            } else if enter_pressed || resp.lost_focus() {
+                action = Some(AppAction::CommitRename);
+            }
+        } else {
+            let galley = header_ui.fonts(|f| {
+                f.layout_no_wrap(filename.clone(), Fonts::bold(name_font_size), Palette::TEXT_PRIMARY)
+            });
+            let chip_pad_x = (7.0 * s).clamp(5.0, 10.0);
+            let chip_h = (22.0 * s).clamp(18.0, 28.0);
+            let chip_w = (galley.size().x + chip_pad_x * 2.0).ceil();
+            let (chip_rect, chip_resp) =
+                header_ui.allocate_exact_size(Vec2::new(chip_w, chip_h), Sense::click());
+            let chip_resp = chip_resp.on_hover_text("Click to rename file");
+
+            if header_ui.is_rect_visible(chip_rect) {
+                if chip_resp.hovered() {
+                    header_ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                    header_ui.painter().rect(
+                        chip_rect,
+                        4.0,
+                        Palette::SURFACE_ELEVATED,
+                        Stroke::new(1.0, Palette::BORDER_SUBTLE),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let text_pos = Pos2::new(
+                    chip_rect.left() + chip_pad_x,
+                    chip_rect.center().y - galley.size().y * 0.5,
+                );
+                header_ui
+                    .painter()
+                    .galley(text_pos, galley, Palette::TEXT_PRIMARY);
+            }
+            if chip_resp.clicked() {
+                action = Some(AppAction::StartRename(self.script_index));
+            }
+        }
+
+        // Subtle line-count badge next to filename
+        if pane_rect.width() >= 540.0 {
+            header_ui.add_space((10.0 * s).clamp(6.0, 14.0));
+            let count_text = if code_lines == 1 {
+                "1 line".to_owned()
+            } else {
+                format!("{} lines", code_lines)
+            };
+            let count_galley = header_ui.fonts(|f| {
+                f.layout_no_wrap(count_text, Fonts::regular((10.5 * s).clamp(9.0, 13.0)), Palette::TEXT_MUTED)
+            });
+            let badge_w = (count_galley.size().x + (12.0 * s).clamp(8.0, 16.0)).ceil();
+            let badge_h = (18.0 * s).clamp(15.0, 24.0);
+            let (badge_rect, _) =
+                header_ui.allocate_exact_size(Vec2::new(badge_w, badge_h), Sense::hover());
+            if header_ui.is_rect_visible(badge_rect) {
+                header_ui.painter().rect(
+                    badge_rect,
+                    4.0,
+                    Palette::SURFACE_ELEVATED,
+                    Stroke::new(1.0, Palette::BORDER_HAIRLINE),
+                    egui::StrokeKind::Inside,
+                );
+                let pos = Pos2::new(
+                    badge_rect.center().x - count_galley.size().x * 0.5,
+                    badge_rect.center().y - count_galley.size().y * 0.5,
+                );
+                header_ui
+                    .painter()
+                    .galley(pos, count_galley, Palette::TEXT_MUTED);
+            }
+        }
+
+        // Right-aligned action toolbar (`▶ Run`, `+`, `◇`)
+        header_ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Some(act) = ScriptActionGroup::new(
+                self.script_index,
+                ActionGroupSize::Editor { scale: s },
+            )
+            .show(ui)
+            {
+                action = Some(act);
+            }
+        });
+
+        // 2. Scrollable Editor Canvas (gutter + 1px hairline + syntax-highlighted editor)
+        let top_pad = (8.0 * s).clamp(4.0, 12.0);
+        ui.add_space(top_pad);
+
+        let content_h = ui.available_height().max(m.line_height * 4.0);
         let viewport_lines = (content_h / m.line_height).floor().max(8.0) as usize;
         let total_lines = code_lines.max(viewport_lines);
 
-        let filename = self.script.full_filename();
         let code_font_size = m.code_font_size;
         let line_height = m.line_height;
         let gutter_w = m.gutter_w;
-        let code_pad_left = (16.0 * m.scale).clamp(10.0, 24.0);
+        let code_pad_left = (14.0 * s).clamp(10.0, 22.0);
 
-        // Reserve space for the scrollable editor (gutter + vertical divider + editable code)
         ScrollArea::vertical()
             .id_salt("code_editor_scroll")
             .auto_shrink([false, false])
@@ -72,15 +236,13 @@ impl<'a> CodeEditor<'a> {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
 
-                    // 1. Line number gutter
-                    let (gutter_rect, _) = ui.allocate_exact_size(
-                        Vec2::new(gutter_w, row_total_h),
-                        egui::Sense::hover(),
-                    );
+                    // Line number gutter
+                    let (gutter_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(gutter_w, row_total_h), Sense::hover());
 
                     if ui.is_rect_visible(gutter_rect) {
                         let painter = ui.painter();
-                        let num_right_x = gutter_rect.right() - (11.0 * m.scale).clamp(7.0, 15.0);
+                        let num_right_x = gutter_rect.right() - (12.0 * s).clamp(8.0, 16.0);
                         let num_font = Fonts::regular(m.line_num_font_size);
 
                         for idx in 0..total_lines {
@@ -104,17 +266,17 @@ impl<'a> CodeEditor<'a> {
                         let sep_x = gutter_rect.right().round() - 0.5;
                         painter.line_segment(
                             [
-                                Pos2::new(sep_x, gutter_rect.top() + 2.0),
-                                Pos2::new(sep_x, gutter_rect.bottom() - 2.0),
+                                Pos2::new(sep_x, gutter_rect.top()),
+                                Pos2::new(sep_x, gutter_rect.bottom()),
                             ],
                             Stroke::new(1.0, Palette::GUTTER_LINE),
                         );
                     }
 
-                    // 2. Code text area (padded right of the gutter line)
+                    // Code text area (padded right of the gutter hairline)
                     ui.add_space(code_pad_left);
 
-                    let editor_w = (avail_w - gutter_w - code_pad_left - 8.0).max(120.0);
+                    let editor_w = (avail_w - gutter_w - code_pad_left - 12.0).max(120.0);
                     let active_theme = self.code_theme;
                     let mut layouter =
                         move |ui: &egui::Ui, string: &str, wrap_width: f32| {
@@ -140,104 +302,6 @@ impl<'a> CodeEditor<'a> {
                     ui.add_sized(Vec2::new(editor_w, row_total_h), edit);
                 });
             });
-
-        // 3. Floating top-right EditorHeader (`test.lua  ▶  +  '+  ◇`), aligned with line 01
-        let header_h = (line_height * 1.15).max(26.0);
-        let header_w = (pane_rect.width() - gutter_w - code_pad_left).clamp(160.0, 360.0);
-        let header_right_pad = (6.0 * m.scale).clamp(2.0, 12.0);
-        let header_rect = Rect::from_min_max(
-            Pos2::new(
-                pane_rect.right() - header_w - header_right_pad,
-                pane_rect.top(),
-            ),
-            Pos2::new(
-                pane_rect.right() - header_right_pad,
-                pane_rect.top() + header_h,
-            ),
-        );
-
-        let mut header_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(header_rect)
-                .layout(Layout::right_to_left(Align::Center)),
-        );
-
-        if let Some(act) = ScriptActionGroup::new(
-            self.script_index,
-            ActionGroupSize::Editor { scale: m.scale },
-        )
-        .show(&mut header_ui)
-        {
-            action = Some(act);
-        }
-
-        if pane_rect.width() >= 420.0 {
-            header_ui.add_space((16.0 * m.scale).clamp(8.0, 22.0));
-            let name_font_size = (16.5 * m.scale).clamp(12.5, 21.0);
-
-            if self.is_renaming {
-                let edit_w = (140.0 * m.scale).clamp(96.0, 210.0);
-                let resp = header_ui.add_sized(
-                    Vec2::new(edit_w, header_h * 0.85),
-                    TextEdit::singleline(self.rename_buffer)
-                        .id_salt(("rename_filename_input", self.script_index))
-                        .frame(false)
-                        .font(Fonts::bold(name_font_size))
-                        .text_color(Palette::BRAND_WHITE)
-                        .horizontal_align(Align::Max),
-                );
-
-                // Crisp red underline while actively renaming
-                header_ui.painter().line_segment(
-                    [
-                        Pos2::new(resp.rect.left(), resp.rect.bottom()),
-                        Pos2::new(resp.rect.right(), resp.rect.bottom()),
-                    ],
-                    Stroke::new(1.2, Palette::SCRIPT_ACTIVE_RED),
-                );
-
-                if *self.rename_focus_requested {
-                    resp.request_focus();
-                    *self.rename_focus_requested = false;
-                }
-
-                let esc_pressed = header_ui.input(|i| i.key_pressed(egui::Key::Escape));
-                let enter_pressed = header_ui.input(|i| i.key_pressed(egui::Key::Enter));
-
-                if esc_pressed {
-                    action = Some(AppAction::CancelRename);
-                } else if enter_pressed || resp.lost_focus() {
-                    action = Some(AppAction::CommitRename);
-                }
-            } else {
-                let label_resp = header_ui
-                    .add(
-                        egui::Label::new(
-                            RichText::new(filename)
-                                .font(Fonts::bold(name_font_size))
-                                .color(Palette::FILENAME_DIM),
-                        )
-                        .sense(egui::Sense::click()),
-                    )
-                    .on_hover_text("Click to rename file");
-
-                if label_resp.hovered() {
-                    header_ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-                    // Subtle hover underline hint
-                    header_ui.painter().line_segment(
-                        [
-                            Pos2::new(label_resp.rect.left(), label_resp.rect.bottom()),
-                            Pos2::new(label_resp.rect.right(), label_resp.rect.bottom()),
-                        ],
-                        Stroke::new(1.0, Palette::ICON_GRAY),
-                    );
-                }
-
-                if label_resp.clicked() {
-                    action = Some(AppAction::StartRename(self.script_index));
-                }
-            }
-        }
 
         action
     }

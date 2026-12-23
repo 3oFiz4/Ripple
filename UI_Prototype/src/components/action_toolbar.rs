@@ -1,17 +1,17 @@
-use crate::components::icons::{IconButton, VectorIcon};
+use crate::components::icons::{paint_vector_icon, IconButton, VectorIcon};
 use crate::state::AppAction;
-use crate::theme::Palette;
-use eframe::egui::{self, Align, Layout, Sense, Ui, Vec2};
+use crate::theme::{Fonts, Palette};
+use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 /// Visual sizing preset so the same `ScriptActionGroup` component renders
-/// in both the editor's top-right bar (Large) and each sidebar row (Compact).
+/// in both the editor header bar (Vercel/TradingView pills) and each sidebar row (Compact).
 #[derive(Debug, Clone, Copy)]
 pub enum ActionGroupSize {
     Editor { scale: f32 },
     SidebarRow { scale: f32 },
 }
 
-/// Reusable 3-icon action bar (`▶`, `+`, `◇`).
+/// Reusable 3-action bar (`Run`, `New/Monitor`, `Clear/Remove`).
 pub struct ScriptActionGroup {
     script_index: usize,
     preset: ActionGroupSize,
@@ -26,27 +26,136 @@ impl ScriptActionGroup {
     }
 
     pub fn show(self, ui: &mut Ui) -> Option<AppAction> {
+        match self.preset {
+            ActionGroupSize::Editor { scale } => self.show_editor_toolbar(ui, scale),
+            ActionGroupSize::SidebarRow { scale } => self.show_sidebar_actions(ui, scale),
+        }
+    }
+
+    fn show_editor_toolbar(self, ui: &mut Ui, s: f32) -> Option<AppAction> {
         let mut action = None;
 
-        let (btn_px, glyph_scale, gap, stroke) = match self.preset {
-            ActionGroupSize::Editor { scale } => (
-                (22.0 * scale).clamp(16.0, 28.0),
-                0.86,
-                (12.0 * scale).clamp(6.0, 18.0),
-                (1.75 * scale).clamp(1.3, 2.3),
-            ),
-            ActionGroupSize::SidebarRow { scale } => (
-                (16.0 * scale).clamp(12.0, 21.0),
-                0.76,
-                (6.0 * scale).clamp(3.0, 10.0),
-                (1.35 * scale).clamp(1.0, 1.8),
-            ),
-        };
+        let btn_h = (24.0 * s).clamp(20.0, 32.0);
+        let icon_btn_w = (26.0 * s).clamp(22.0, 34.0);
+        let gap = (6.0 * s).clamp(4.0, 10.0);
+        let stroke = (1.4 * s).clamp(1.1, 1.9);
+        let font_size = (11.5 * s).clamp(9.5, 15.0);
 
+        // Measure the "Run" pill width so left-to-right group fits cleanly inside RTL parent.
+        let run_galley = ui.fonts(|f| {
+            f.layout_no_wrap("Run".to_owned(), Fonts::bold(font_size), Palette::ACCENT_GREEN)
+        });
+        let run_pad_x = (9.0 * s).clamp(7.0, 13.0);
+        let run_icon_sz = (10.0 * s).clamp(8.0, 14.0);
+        let run_icon_gap = (6.0 * s).clamp(4.0, 8.0);
+        let run_w = (run_pad_x * 2.0 + run_icon_sz + run_icon_gap + run_galley.size().x).ceil();
+
+        let total_w = run_w + icon_btn_w * 2.0 + gap * 2.0;
+        let (group_rect, _) = ui.allocate_exact_size(Vec2::new(total_w, btn_h), Sense::hover());
+        let mut group_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(group_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        group_ui.spacing_mut().item_spacing.x = gap;
+
+        // 1. Primary Run pill (`▶ Run`)
+        let (run_rect, run_resp) =
+            group_ui.allocate_exact_size(Vec2::new(run_w, btn_h), Sense::click());
+        let run_resp = run_resp.on_hover_text("Execute script");
+        if group_ui.is_rect_visible(run_rect) {
+            let hot = run_resp.hovered() || run_resp.is_pointer_button_down_on();
+            if hot {
+                group_ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let bg = if hot {
+                egui::Color32::from_rgb(12, 46, 26)
+            } else {
+                Palette::ACCENT_GREEN_BG
+            };
+            let border = if hot {
+                Stroke::new(1.0, Palette::ACCENT_GREEN)
+            } else {
+                Stroke::new(1.0, Palette::ACCENT_GREEN_BORDER)
+            };
+            let fg = if hot {
+                Palette::ACCENT_GREEN_HOVER
+            } else {
+                Palette::ACCENT_GREEN
+            };
+            group_ui
+                .painter()
+                .rect(run_rect, 5.0, bg, border, egui::StrokeKind::Inside);
+
+            let icon_rect = Rect::from_center_size(
+                Pos2::new(run_rect.left() + run_pad_x + run_icon_sz * 0.5, run_rect.center().y),
+                Vec2::splat(run_icon_sz),
+            );
+            paint_vector_icon(group_ui.painter(), VectorIcon::Play, icon_rect, fg, stroke);
+
+            let text_pos = Pos2::new(
+                icon_rect.right() + run_icon_gap,
+                run_rect.center().y - run_galley.size().y * 0.5,
+            );
+            group_ui.painter().galley(text_pos, run_galley, fg);
+        }
+        if run_resp.clicked() {
+            action = Some(AppAction::ExecuteScript(self.script_index));
+        }
+
+        // 2. New script bordered icon button (`+`)
+        let icon_size = Vec2::new(icon_btn_w, btn_h);
+        if IconButton::new(
+            VectorIcon::Plus,
+            icon_size,
+            Palette::TEXT_SECONDARY,
+            Palette::TEXT_PRIMARY,
+        )
+        .glyph_scale(0.54)
+        .stroke_width(stroke)
+        .bg(Palette::SURFACE_ELEVATED)
+        .hover_bg(Palette::HOVER_BG)
+        .border(Stroke::new(1.0, Palette::BORDER_SUBTLE))
+        .hover_border(Stroke::new(1.0, Palette::BORDER_STRONG))
+        .tooltip("New script")
+        .show(&mut group_ui)
+        .clicked()
+        {
+            action = Some(AppAction::AddNewScript);
+        }
+
+        // 3. Clear buffer bordered icon button (`◇`)
+        if IconButton::new(
+            VectorIcon::Diamond,
+            icon_size,
+            Palette::TEXT_SECONDARY,
+            Palette::TEXT_PRIMARY,
+        )
+        .glyph_scale(0.52)
+        .stroke_width(stroke)
+        .bg(Palette::SURFACE_ELEVATED)
+        .hover_bg(Palette::HOVER_BG)
+        .border(Stroke::new(1.0, Palette::BORDER_SUBTLE))
+        .hover_border(Stroke::new(1.0, Palette::BORDER_STRONG))
+        .tooltip("Clear script")
+        .show(&mut group_ui)
+        .clicked()
+        {
+            action = Some(AppAction::ClearScript(self.script_index));
+        }
+
+        action
+    }
+
+    fn show_sidebar_actions(self, ui: &mut Ui, scale: f32) -> Option<AppAction> {
+        let mut action = None;
+
+        let btn_px = (20.0 * scale).clamp(16.0, 26.0);
+        let gap = (3.0 * scale).clamp(2.0, 6.0);
+        let stroke = (1.25 * scale).clamp(1.0, 1.7);
         let size = Vec2::splat(btn_px);
         let total_w = btn_px * 3.0 + gap * 2.0;
 
-        // Always render left-to-right (`▶`, `+`, `◇`), even inside a right-to-left parent.
         let (group_rect, _) = ui.allocate_exact_size(Vec2::new(total_w, btn_px), Sense::hover());
         let mut group_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -55,14 +164,14 @@ impl ScriptActionGroup {
         );
         group_ui.spacing_mut().item_spacing.x = gap;
 
-        // 1. Execute (green play triangle `▶`)
         if IconButton::new(
             VectorIcon::Play,
             size,
-            Palette::PLAY_GREEN,
-            Palette::PLAY_GREEN_HOVER,
+            Palette::ACCENT_GREEN,
+            Palette::ACCENT_GREEN_HOVER,
         )
-        .glyph_scale(glyph_scale)
+        .glyph_scale(0.56)
+        .hover_bg(Palette::ACCENT_GREEN_BG)
         .tooltip("Execute script")
         .show(&mut group_ui)
         .clicked()
@@ -70,54 +179,36 @@ impl ScriptActionGroup {
             action = Some(AppAction::ExecuteScript(self.script_index));
         }
 
-        // 2. Plus (`+`): in script collection adds script as a new monitored tab; in editor creates a new script
-        let (plus_tip, plus_action) = match self.preset {
-            ActionGroupSize::SidebarRow { .. } => (
-                "Add script to monitored tabs",
-                AppAction::MonitorScript(self.script_index),
-            ),
-            ActionGroupSize::Editor { .. } => ("New script", AppAction::AddNewScript),
-        };
-
         if IconButton::new(
             VectorIcon::Plus,
             size,
-            Palette::ICON_GRAY,
-            Palette::ICON_GRAY_HOVER,
+            Palette::TEXT_MUTED,
+            Palette::TEXT_PRIMARY,
         )
-        .glyph_scale(glyph_scale)
+        .glyph_scale(0.58)
         .stroke_width(stroke)
-        .tooltip(plus_tip)
+        .hover_bg(Palette::ACTIVE_BG)
+        .tooltip("Add script to monitored tabs")
         .show(&mut group_ui)
         .clicked()
         {
-            action = Some(plus_action);
+            action = Some(AppAction::MonitorScript(self.script_index));
         }
-
-        // 3. Diamond (`◇`): in script collection removes script from collection; in editor clears buffer
-        let (diamond_tip, diamond_action) = match self.preset {
-            ActionGroupSize::SidebarRow { .. } => (
-                "Remove script from collection",
-                AppAction::RemoveScript(self.script_index),
-            ),
-            ActionGroupSize::Editor { .. } => {
-                ("Clear script", AppAction::ClearScript(self.script_index))
-            }
-        };
 
         if IconButton::new(
             VectorIcon::Diamond,
             size,
-            Palette::ICON_GRAY,
-            Palette::ICON_GRAY_HOVER,
+            Palette::TEXT_MUTED,
+            Palette::ACCENT_RED_HOVER,
         )
-        .glyph_scale(glyph_scale * 0.92)
+        .glyph_scale(0.56)
         .stroke_width(stroke)
-        .tooltip(diamond_tip)
+        .hover_bg(Palette::ACCENT_RED_BG)
+        .tooltip("Remove script from collection")
         .show(&mut group_ui)
         .clicked()
         {
-            action = Some(diamond_action);
+            action = Some(AppAction::RemoveScript(self.script_index));
         }
 
         action
