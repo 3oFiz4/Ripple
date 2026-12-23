@@ -1,4 +1,5 @@
 pub mod action_toolbar;
+pub mod anim;
 pub mod code_editor;
 pub mod config_modal;
 pub mod icons;

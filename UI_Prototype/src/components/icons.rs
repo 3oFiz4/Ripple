@@ -1,3 +1,4 @@
+use crate::components::anim::{hover_factor, lerp_color, paint_click_ripple};
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2};
 
 /// Pure-egui vector icon primitives so all symbols stay razor-sharp at any DPI and window size.
@@ -15,7 +16,8 @@ pub enum VectorIcon {
     Close,
 }
 
-/// Reusable React-like `IconButton` component with optional Vercel-style rounded hover pill.
+/// Reusable neo-futuristic `IconButton` component with smooth hover interpolation,
+/// sharp 0px corners, and clipped click ripple animation.
 pub struct IconButton<'a> {
     icon: VectorIcon,
     size: Vec2,
@@ -26,7 +28,7 @@ pub struct IconButton<'a> {
     hover_bg: Option<Color32>,
     border: Option<Stroke>,
     hover_border: Option<Stroke>,
-    corner_radius: f32,
+    ripple_color: Option<Color32>,
     stroke_width: f32,
     tooltip: Option<&'a str>,
 }
@@ -43,7 +45,7 @@ impl<'a> IconButton<'a> {
             hover_bg: None,
             border: None,
             hover_border: None,
-            corner_radius: 5.0,
+            ripple_color: None,
             stroke_width: 1.5,
             tooltip: None,
         }
@@ -79,6 +81,12 @@ impl<'a> IconButton<'a> {
         self
     }
 
+    #[allow(dead_code)]
+    pub fn ripple_color(mut self, color: Color32) -> Self {
+        self.ripple_color = Some(color);
+        self
+    }
+
     pub fn tooltip(mut self, tip: &'a str) -> Self {
         self.tooltip = Some(tip);
         self
@@ -94,34 +102,39 @@ impl<'a> IconButton<'a> {
 
         if ui.is_rect_visible(rect) {
             let is_hot = response.hovered() || response.is_pointer_button_down_on();
-            let color = if is_hot { self.hover_color } else { self.color };
+            let t = hover_factor(ui, response.id, is_hot);
+            let color = lerp_color(self.color, self.hover_color, t);
 
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
 
-            let fill = if is_hot {
-                self.hover_bg.or(self.bg_color)
+            let base_bg = self.bg_color.unwrap_or(Color32::TRANSPARENT);
+            let target_bg = self.hover_bg.unwrap_or(base_bg);
+            let fill = lerp_color(base_bg, target_bg, t);
+
+            let base_stroke = self.border.unwrap_or(Stroke::NONE);
+            let target_stroke = self.hover_border.unwrap_or(base_stroke);
+            let stroke_w = base_stroke.width + (target_stroke.width - base_stroke.width) * t;
+            let stroke_col = lerp_color(base_stroke.color, target_stroke.color, t);
+            let stroke = if stroke_w > 0.05 && stroke_col.a() > 0 {
+                Stroke::new(stroke_w, stroke_col)
             } else {
-                self.bg_color
-            };
-            let stroke = if is_hot {
-                self.hover_border.or(self.border)
-            } else {
-                self.border
+                Stroke::NONE
             };
 
-            if fill.is_some() || stroke.is_some() {
-                ui.painter().rect(
-                    rect,
-                    self.corner_radius,
-                    fill.unwrap_or(Color32::TRANSPARENT),
-                    stroke.unwrap_or(Stroke::NONE),
-                    egui::StrokeKind::Inside,
-                );
+            if fill.a() > 0 || stroke != Stroke::NONE {
+                ui.painter()
+                    .rect(rect, 0.0, fill, stroke, egui::StrokeKind::Inside);
             }
 
-            let icon_rect = Rect::from_center_size(rect.center(), rect.size() * self.glyph_scale);
+            // Clipped click ripple animation inside the 0px button bounds
+            let r_col = self.ripple_color.unwrap_or(self.hover_color);
+            paint_click_ripple(ui, response.id, rect, &response, r_col);
+
+            // Subtle crisp scale-up on hover (+4%)
+            let anim_scale = self.glyph_scale * (1.0 + 0.04 * t);
+            let icon_rect = Rect::from_center_size(rect.center(), rect.size() * anim_scale);
             paint_vector_icon(ui.painter(), self.icon, icon_rect, color, self.stroke_width);
         }
 
